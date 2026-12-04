@@ -147,13 +147,29 @@ public final class InHostPanel {
         Palette p = Palette.of(a);
         LinearLayout root = shell(a, p);
 
+        // 标题栏：标题 + 右上角「×」关闭（替代原来的底部「完成」按钮）
+        LinearLayout bar = new LinearLayout(a);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(a, 20), dp(a, 24), dp(a, 16), dp(a, 6));
+
         TextView title = new TextView(a);
         title.setText("净果设置");
         title.setTextSize(21);
         title.setTextColor(p.text);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(dp(a, 20), dp(a, 24), dp(a, 20), dp(a, 6));
-        root.addView(title);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bar.addView(title);
+
+        TextView close = new TextView(a);
+        close.setText("×");
+        close.setTextSize(24);
+        close.setTextColor(p.textSecondary);
+        close.setPadding(dp(a, 8), dp(a, 4), dp(a, 4), dp(a, 4));
+        close.setOnClickListener(v -> dialog.dismiss());
+        bar.addView(close);
+        root.addView(bar);
 
         TextView sub = new TextView(a);
         sub.setText("改动后重启应用生效");
@@ -182,22 +198,7 @@ public final class InHostPanel {
             }));
         }
 
-        // 关闭按钮：不然只能点弹窗外面关，不清楚的人会以为卡住了
-        TextView done = new TextView(a);
-        done.setText("完成");
-        done.setTextSize(15);
-        done.setTextColor(0xFFFFFFFF);
-        done.setTypeface(Typeface.DEFAULT_BOLD);
-        done.setGravity(Gravity.CENTER);
-        done.setPadding(0, dp(a, 15), 0, dp(a, 15));
-        // 橙红底 + 白字：比原来的浅红底更醒目（hongguo 是 accentSoft，但对比度不够）
-        done.setBackground(round(p.accent, dp(a, 16)));
-        done.setOnClickListener(v -> dialog.dismiss());
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dlp.topMargin = dp(a, 6);
-        done.setLayoutParams(dlp);
-        list.addView(done);
+        // 关闭入口在右上角「×」，底部不再放按钮
         return root;
     }
 
