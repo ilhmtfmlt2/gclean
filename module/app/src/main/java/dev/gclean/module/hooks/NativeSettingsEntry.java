@@ -488,23 +488,6 @@ public final class NativeSettingsEntry {
         return false;
     }
 
-    /**
-     * 是不是「点净果设置」进来的。
-     *
-     * <p>Intent extra 优先（新实例），进程内标志兜底（宿主复用实例、extra 传不进来的情况）。
-     */
-    private static boolean isPanelLaunch(Activity a) {
-        try {
-            if (a.getIntent() != null
-                    && a.getIntent().getBooleanExtra(InHostPanel.EXTRA_PANEL, false)) {
-                return true;
-            }
-        } catch (Throwable ignored) {
-            // 落到下面的标志位判断
-        }
-        return InHostPanel.consumePanelFlag();
-    }
-
     private static Activity findActivity(Object provider) {
         for (Field f : provider.getClass().getDeclaredFields()) {
             if (!Activity.class.isAssignableFrom(f.getType())) {

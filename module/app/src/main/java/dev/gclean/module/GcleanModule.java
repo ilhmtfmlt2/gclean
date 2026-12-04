@@ -9,7 +9,6 @@ import dev.gclean.module.hooks.AdPositionHook;
 import dev.gclean.module.hooks.BottomTabHook;
 import dev.gclean.module.hooks.ExtraAdHook;
 import dev.gclean.module.hooks.FloatCleanHook;
-import dev.gclean.module.hooks.InHostPanelPageHook;
 import dev.gclean.module.hooks.NativeSettingsEntry;
 import dev.gclean.module.hooks.RefreshRateHook;
 import dev.gclean.module.hooks.SettingsEntryHook;

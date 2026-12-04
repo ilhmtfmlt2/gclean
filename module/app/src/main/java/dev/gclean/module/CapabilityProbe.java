@@ -62,6 +62,23 @@ public final class CapabilityProbe {
      *
      * <p>**按包分别缓存**——红果和漫剧的类不一定一样，只缓存一个会让另一个的探测结果串味。
      */
+    /**
+     * 按能力 key 拿到锚点类名，供**注入进程**用 {@code Class.forName} 判能力。
+     *
+     * <p>注入进程里扫不了 APK（那是模块 App 的事），但它在宿主进程内，
+     * 直接 {@code Class.forName} 比扫 dex 更快也更准——类真能加载才算支持。
+     *
+     * @return 类名；该能力没有锚点（无条件可用）时返回 null
+     */
+    public static String anchorClass(String capKey) {
+        for (String[] entry : CAP_ANCHORS) {
+            if (entry[0].equals(capKey)) {
+                return entry[1];
+            }
+        }
+        return null;
+    }
+
     public static synchronized Map<String, Boolean> probe(Context ctx, String pkg) {
         Map<String, Boolean> hit = sCache.get(pkg);
         if (hit != null) {

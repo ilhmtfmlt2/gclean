@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="shared.ad.enableMultiSeriesFlowAd">1</string>
+    <string name="shared.purify">1</string>
+    <string name="shared.ad.landscape_short_series_pause_ad">1</string>
+    <string name="shared.midroll">1</string>
+    <string name="shared.ad.shortVideoAdEnable">1</string>
+    <string name="shared.hide_icon">0</string>
+    <string name="shared.ad.landscapeInsertAdEnable">1</string>
+    <string name="shared.ad.landscape_short_series_ad">1</string>
+    <string name="shared.ad.comment">0</string>
+    <string name="shared.pause">1</string>
+    <string name="shared.tabs_hidden"></string>
+    <string name="shared.ad.short_series_ad">1</string>
+    <string name="shared.refresh">1</string>
+    <string name="shared.ad.series_pause_ad">1</string>
+    <string name="﻿separate">1</string>
+    <string name="shared.ad.series">1</string>
+    <string name="com.kylin.read.pause">0</string>
+    <string name="com.phoenix.read.midroll">0</string>
+</map>
