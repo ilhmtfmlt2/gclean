@@ -76,6 +76,20 @@ public final class InHostPanel {
             // 宽度靠内容的最小宽度撑开，不动 window 的 LayoutParams——
             // 后者会让窗口触摸区域和显示区域对不上（看得见点不动）。
             container.setMinimumWidth((int) (activity.getResources().getDisplayMetrics().widthPixels * 0.92f));
+
+            // 返回键：二级页返回一级，一级页正常关闭。
+            // 不拦的话，按返回会把整个面板关掉（用户进二级后想回上一级没地方回）。
+            dialog.setOnKeyListener((d, keyCode, event) -> {
+                if (keyCode == android.view.KeyEvent.KEYCODE_BACK
+                        && event.getAction() == android.view.KeyEvent.ACTION_UP) {
+                    if (sCurrentGroup.get() != null) {
+                        swap(container, buildLevel1(activity, dialog, container));
+                        sCurrentGroup.set(null);
+                        return true;   // 吃掉这次返回，不让它关面板
+                    }
+                }
+                return false;
+            });
             dialog.setContentView(container);
             container.addView(buildLevel1(activity, dialog, container), matchWidth());
             dialog.setCanceledOnTouchOutside(true);
@@ -96,6 +110,18 @@ public final class InHostPanel {
         }
     }
 
+    /** 当前在哪个二级页（null = 一级），返回键靠它判断要不要回退。 */
+    private static final java.util.concurrent.atomic.AtomicReference<UiSchema.Group> sCurrentGroup =
+            new java.util.concurrent.atomic.AtomicReference<>(null);
+
+    static void markLevel2(UiSchema.Group g) {
+        sCurrentGroup.set(g);
+    }
+
+    static void markLevel1() {
+        sCurrentGroup.set(null);
+    }
+
     /** 子页面撑满容器宽度（配合 container 的 minimumWidth 决定弹窗宽度）。 */
     private static LinearLayout.LayoutParams matchWidth() {
         return new LinearLayout.LayoutParams(
@@ -105,11 +131,13 @@ public final class InHostPanel {
     /** 切到某个分组的二级页。 */
     private static void openGroup(Activity activity, Dialog dialog, ViewGroup container,
                                   UiSchema.Group group) {
+        sCurrentGroup.set(group);
         swap(container, buildLevel2(activity, dialog, container, group));
     }
 
     /** 回到一级。 */
     private static void backToRoot(Activity activity, Dialog dialog, ViewGroup container) {
+        sCurrentGroup.set(null);
         swap(container, buildLevel1(activity, dialog, container));
     }
 
