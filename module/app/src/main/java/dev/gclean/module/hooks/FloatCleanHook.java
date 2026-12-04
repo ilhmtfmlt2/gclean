@@ -44,27 +44,42 @@ public final class FloatCleanHook {
     private FloatCleanHook() {
     }
 
+    /**
+     * 每个净化开关的 hook 是否真的装上。
+     *
+     * <p>UI 面板据此显示开关——**类能加载不代表 hook 装上了**（漫剧的类都在，
+     * 但方法签名不同，只有 3 个 hook 真装上，UI 却显示 4 项可用）。
+     */
+    public static final java.util.Map<String, Boolean> INSTALL_RESULT =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     public static int install(XposedInterface xposed, ClassLoader cl) {
         int installed = 0;
 
-        installed += hookMountMethod(xposed, cl, CLS_PENDANT,
+        installed += record("purify.pendant", hookMountMethod(xposed, cl, CLS_PENDANT,
                 new Class<?>[]{ViewGroup.class, int.class, Context.class},
-                "金币挂件", "purify.pendant");
-        installed += hookMountMethod(xposed, cl, CLS_CONTINUE_BALL,
-                new Class<?>[]{Context.class}, "继续看悬浮球", "purify.continueBall");
-        installed += hookNamedMethod(xposed, cl, CLS_MAIN_FLOAT, "h",
-                new Class<?>[]{Activity.class}, "首页悬浮窗", "purify.mainFloat");
-        installed += hookNamedMethod(xposed, cl, CLS_PENDANT_TIPS, "tryShowFloatTips",
-                null, "一键领红包", "purify.pendantTips");
+                "金币挂件", "purify.pendant"));
+        installed += record("purify.continueBall", hookMountMethod(xposed, cl, CLS_CONTINUE_BALL,
+                new Class<?>[]{Context.class}, "继续看悬浮球", "purify.continueBall"));
+        installed += record("purify.mainFloat", hookNamedMethod(xposed, cl, CLS_MAIN_FLOAT, "h",
+                new Class<?>[]{Activity.class}, "首页悬浮窗", "purify.mainFloat"));
+        installed += record("purify.pendantTips", hookNamedMethod(xposed, cl, CLS_PENDANT_TIPS, "tryShowFloatTips",
+                null, "一键领红包", "purify.pendantTips"));
 
         // 两个增长条入口各对应一个开关
-        installed += hookNamedMethod(xposed, cl, CLS_GROWTH, "m", null,
-                "增长条 m", "purify.growth.m");
-        installed += hookNamedMethod(xposed, cl, CLS_GROWTH,
+        installed += record("purify.growth.m", hookNamedMethod(xposed, cl, CLS_GROWTH, "m", null,
+                "增长条 m", "purify.growth.m"));
+        installed += record("purify.growth.cash", hookNamedMethod(xposed, cl, CLS_GROWTH,
                 "tryShowLowTakeCashFloatingView", null,
-                "增长条 cash", "purify.growth.cash");
+                "增长条 cash", "purify.growth.cash"));
 
         return installed;
+    }
+
+    /** 记录 hook 是否装上，供 UI 的能力探测用。 */
+    private static int record(String purifyKey, int n) {
+        INSTALL_RESULT.put(purifyKey, n > 0);
+        return n;
     }
 
     /** 按参数类型找并 hook 全部匹配的方法（同名重载时不会漏）。 */

@@ -583,6 +583,14 @@ public final class InHostPanel {
             CAP_CACHE.put(capKey, Boolean.TRUE);
             return true;
         }
+        // 净化类的能力：**优先看 hook 是否真的装上**。
+        // 类能加载不代表 hook 装上了（漫剧的类都在但方法签名不同，只有 3 个 hook 真装上，
+        // UI 却照着类能加载显示 4 项可用——开关按了没反应）。
+        Boolean installed = dev.gclean.module.hooks.FloatCleanHook.INSTALL_RESULT.get(capKey);
+        if (installed != null) {
+            CAP_CACHE.put(capKey, installed);
+            return installed;
+        }
         boolean ok;
         try {
             Class.forName(cls, false, a.getClassLoader());
