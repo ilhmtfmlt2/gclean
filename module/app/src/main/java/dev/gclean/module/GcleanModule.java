@@ -9,6 +9,7 @@ import dev.gclean.module.hooks.AdPositionHook;
 import dev.gclean.module.hooks.BottomTabHook;
 import dev.gclean.module.hooks.AntiTamperHook;
 import dev.gclean.module.hooks.ExtraPurifyHook;
+import dev.gclean.module.hooks.NetAdBlockHook;
 import dev.gclean.module.hooks.DialogPurifyHook;
 import dev.gclean.module.hooks.ExtraAdHook;
 import dev.gclean.module.hooks.FloatCleanHook;
@@ -122,6 +123,12 @@ public class GcleanModule extends XposedModule {
             extraHooks = ExtraAdHook.install(this, cl);
         } catch (Throwable t) {
             GcleanLog.e("补充广告闸门安装失败", t);
+        }
+
+        try {
+            NetAdBlockHook.install(this, cl);
+        } catch (Throwable t) {
+            GcleanLog.e("网络层安装失败", t);
         }
 
         try {

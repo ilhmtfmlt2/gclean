@@ -95,6 +95,10 @@ public final class UiSchema {
                     "清单外由宿主新增的被动广告（自动兜底）",
                     CapabilityProbe.CAP_AD_GATE,
                     "ad.unknown"),
+            sw("拦截广告 SDK 网络请求",
+                    "让穿山甲 / 巨量引擎等广告域解析失败，广告拉不到就不显示",
+                    CapabilityProbe.CAP_AD_GATE,
+                    "ad.net"),
     });
 
     /** 界面净化：按用户看到的「什么东西」分。 */
