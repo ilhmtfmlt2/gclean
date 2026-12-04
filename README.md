@@ -7,7 +7,7 @@
 但播放链路里广告是否真被拦没有逐一观察。
 
 - **作者**：HarrySuta
-- **GitHub**：<https://github.com/ilhmtfmlt2>
+- **GitHub**：<https://github.com/ilhmtfmlt2> · 源码 <https://github.com/ilhmtfmlt2/gclean>
 - **版本**：v1.0.0
 
 > 定位：个人学习与技术研究。只改本地广告判定结果，不碰服务端数据，
