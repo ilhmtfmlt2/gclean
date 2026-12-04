@@ -49,8 +49,19 @@ import io.github.libxposed.api.XposedInterface;
  */
 public final class NativeSettingsEntry {
 
-    private static final String CLS_SETTINGS_PAGE =
-            "com.dragon.read.kmp.mine.settings.ui.KmpSettingsPageKt";
+    /**
+     * 设置页门面类的候选名。
+     *
+     * <p>红果短剧和红果漫剧是同一套代码的两个包，但混淆后的根包名不同
+     * （短剧是 {@code com.dragon.read}，漫剧可能是自己的）。逐个试，谁在就用谁。
+     */
+    private static final String[] SETTINGS_PAGE_CANDIDATES = {
+            "com.dragon.read.kmp.mine.settings.ui.KmpSettingsPageKt",
+            "com.kylin.read.kmp.mine.settings.ui.KmpSettingsPageKt",
+    };
+
+    /** 实际命中的那个门面类，{@link #findSwitchType} 等复用它。 */
+    private static volatile String sPageClass;
 
     /** 条目 id 前缀，用来识别「这一行是我们的」。 */
     private static final String ID_PREFIX = "gclean.";
@@ -81,9 +92,17 @@ public final class NativeSettingsEntry {
     }
 
     public static int install(XposedInterface xposed, ClassLoader cl) {
-        Class<?> page = HookUtil.load(cl, CLS_SETTINGS_PAGE);
+        Class<?> page = null;
+        for (String candidate : SETTINGS_PAGE_CANDIDATES) {
+            page = HookUtil.load(cl, candidate);
+            if (page != null) {
+                sPageClass = candidate;
+                break;
+            }
+        }
         if (page == null) {
-            GcleanLog.d("原生入口: 找不到设置页门面类");
+            GcleanLog.d("原生入口: 找不到设置页门面类（试过 "
+                    + SETTINGS_PAGE_CANDIDATES.length + " 个候选）");
             return 0;
         }
         Method rows = findRowListMethod(page);
@@ -441,7 +460,7 @@ public final class NativeSettingsEntry {
 
     /** 定位开关条目类型：门面类里「第 1 个参数是条目、第 2/3 是 boolean、第 4 是 Function2」的方法。 */
     private static Class<?> findSwitchType(ClassLoader cl) {
-        Class<?> page = HookUtil.load(cl, CLS_SETTINGS_PAGE);
+        Class<?> page = sPageClass != null ? HookUtil.load(cl, sPageClass) : null;
         if (page == null) {
             return null;
         }
