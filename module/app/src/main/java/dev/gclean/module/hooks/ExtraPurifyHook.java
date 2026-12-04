@@ -1,0 +1,127 @@
+package dev.gclean.module.hooks;
+
+import android.view.View;
+import android.view.ViewGroup;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+
+import dev.gclean.module.GcleanLog;
+import dev.gclean.module.HookPrefs;
+import io.github.libxposed.api.XposedInterface;
+
+/**
+ * 补充界面净化：信息流红包卡片、金币宝盒附着。参考 hongguo（GPL-3.0），挂点一致。
+ *
+ * <p>红包卡片 {@code VideoRedPacketHolder}：类名不混淆但 bind 时机难抓，hook 该类的
+ * 全部实例方法，proceed 后反射读 {@code itemView} 设 GONE、尺寸归零——不管宿主
+ * 从哪条路 bind 它都拦得住。设 GONE 幂等，重复执行无害。
+ *
+ * <p>金币宝盒 {@code BsGoldBoxServiceImpl.tryAttach}：挂到容器上才有 UI，短路入口。
+ *
+ * @author HarrySuta (GitHub: ilhmtfmlt2)
+ */
+public final class ExtraPurifyHook {
+
+    private static final String CLS_RED_PACKET =
+            "com.dragon.read.component.biz.impl.bookmall.holder.video.VideoRedPacketHolder";
+    private static final String CLS_GOLD_BOX =
+            "com.dragon.read.component.biz.impl.BsGoldBoxServiceImpl";
+
+    private static final java.util.Set<String> LOGGED =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private ExtraPurifyHook() {
+    }
+
+    public static int install(XposedInterface xposed, ClassLoader cl) {
+        int n = 0;
+        n += hookRedPacket(xposed, cl);
+        n += hookGoldBoxAttach(xposed, cl);
+        if (n > 0) {
+            GcleanLog.i("补充净化: 红包卡片/金币宝盒 共 " + n + " 条");
+        }
+        return n;
+    }
+
+    private static int hookRedPacket(XposedInterface xposed, ClassLoader cl) {
+        Class<?> cls = HookUtil.load(cl, CLS_RED_PACKET);
+        if (cls == null) {
+            GcleanLog.d("补充净化: 无 VideoRedPacketHolder，跳过");
+            return 0;
+        }
+        int n = 0;
+        for (Method m : cls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.isSynthetic() || m.isBridge()) {
+                continue;
+            }
+            try {
+                xposed.deoptimize(m);
+            } catch (Throwable ignored) {
+                // 退化
+            }
+            try {
+                xposed.hook(m)
+                        .setId("extrapurify.redpacket." + m.getName())
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept(chain -> {
+                            Object r = chain.proceed();
+                            if (HookPrefs.isOn("purify.pendant")) {
+                                hideItemView(chain.getThisObject());
+                            }
+                            return r;
+                        });
+                n++;
+            } catch (Throwable t) {
+                GcleanLog.d("补充净化: redpacket " + m.getName() + " 失败 " + t);
+            }
+        }
+        return n;
+    }
+
+    private static void hideItemView(Object holder) {
+        try {
+            Field f = findField(holder.getClass(), "itemView");
+            Object v = f.get(holder);
+            if (v instanceof View) {
+                ((View) v).setVisibility(View.GONE);
+                ((View) v).setLayoutParams(new ViewGroup.LayoutParams(0, 0));
+                if (LOGGED.add("redpacket")) {
+                    GcleanLog.i("补充净化: 已隐藏红包卡片");
+                }
+            }
+        } catch (Throwable ignored) {
+            // 静默
+        }
+    }
+
+    private static Field findField(Class<?> cls, String name) {
+        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            } catch (Throwable ignored) {
+                // 继续往父类找
+            }
+        }
+        return null;
+    }
+
+    private static int hookGoldBoxAttach(XposedInterface xposed, ClassLoader cl) {
+        Class<?> cls = HookUtil.load(cl, CLS_GOLD_BOX);
+        if (cls == null) {
+            return 0;
+        }
+        int n = 0;
+        for (Method m : cls.getDeclaredMethods()) {
+            if (!"tryAttach".equals(m.getName())) {
+                continue;
+            }
+            n += HookUtil.hookNoOp(xposed, m, "extrapurify.goldbox.tryAttach");
+            GcleanLog.i("补充净化: 已短路金币宝盒 tryAttach");
+        }
+        return n;
+    }
+}
