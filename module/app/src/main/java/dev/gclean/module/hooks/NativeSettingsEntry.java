@@ -55,9 +55,21 @@ public final class NativeSettingsEntry {
      * <p>红果短剧和红果漫剧是同一套代码的两个包，但混淆后的根包名不同
      * （短剧是 {@code com.dragon.read}，漫剧可能是自己的）。逐个试，谁在就用谁。
      */
+    /**
+     * 设置页门面类的候选名。
+     *
+     * <p>红果短剧和红果漫剧是同一套代码的两个包，混淆后的根包名可能不同。
+     * 逐个试，谁在就用谁；全都试过还没命中，日志里会把试过的名字列出来，
+     * 方便按实际类名补一条。
+     */
     private static final String[] SETTINGS_PAGE_CANDIDATES = {
+            // 红果短剧（已实测）
             "com.dragon.read.kmp.mine.settings.ui.KmpSettingsPageKt",
+            // 红果漫剧：按字节系同源推测的几种可能
             "com.kylin.read.kmp.mine.settings.ui.KmpSettingsPageKt",
+            "com.dragon.read.component.biz.impl.mine.settings.ui.KmpSettingsPageKt",
+            "com.phoenix.read.kmp.mine.settings.ui.KmpSettingsPageKt",
+            "com.kylin.read.component.biz.impl.mine.settings.ui.KmpSettingsPageKt",
     };
 
     /** 实际命中的那个门面类，{@link #findSwitchType} 等复用它。 */
@@ -101,8 +113,12 @@ public final class NativeSettingsEntry {
             }
         }
         if (page == null) {
-            GcleanLog.d("原生入口: 找不到设置页门面类（试过 "
-                    + SETTINGS_PAGE_CANDIDATES.length + " 个候选）");
+            // 把候选列进日志：用户反馈"漫剧没有入口"时，凭这一行就能判断是类名不对
+            StringBuilder tried = new StringBuilder();
+            for (String c : SETTINGS_PAGE_CANDIDATES) {
+                tried.append("\n    ").append(c);
+            }
+            GcleanLog.w("原生入口: 找不到设置页门面类，试过：" + tried);
             return 0;
         }
         Method rows = findRowListMethod(page);
