@@ -7,7 +7,9 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.gclean.module"
+        // 上架 LSPosed 模块仓库用规范包名（GitHub 用户名反向域名）；
+        // Java 包名保留 dev.gclean.module，代码不用动
+        applicationId = "io.github.ilhmtfmlt2.gclean"
         // libxposed 的 onPackageReady 是 API 29 起才有；26/27/28 上模块会静默不生效，
         // 与其让 Android 8/9 的用户装了没反应，不如直接标 29。
         minSdk = 29

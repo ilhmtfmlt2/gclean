@@ -1,9 +1,9 @@
 # 净果 Gclean
 
-红果短剧 / 红果漫剧的中插广告拦截模块（LSPosed · libxposed API 102）。
+红果短剧 / 红果漫剧的中插广告拦截模块，基于 LSPosed（libxposed API 102）。
 
-拦的是「你没点它、它自己插进来」的广告：切集插播、暂停广告位、悬浮红包、金币挂件。
-你主动点的激励视频和金币入口一律不碰。
+拦截非用户主动触发的广告：切集插播、暂停位广告、悬浮红包、金币挂件。
+不处理用户主动点击的激励视频与金币入口。
 
 ## 功能
 
@@ -13,21 +13,39 @@
 - 红果短剧 / 漫剧分应用配置
 - 隐藏桌面图标
 
+## 安全说明
+
+- 不联网，不收集、上传任何数据
+- 不修改服务端数据，不破解会员与付费功能
+- 仅在本地改写广告配置的判定结果
+- 源码完全开源，可自行审计
+
 ## 安装
 
-需要 Android 10+、Root、LSPosed 2.x 或 Vector（libxposed API 102）。
+要求：Android 10+、Root、LSPosed 2.x 或 Vector（libxposed API 102）。
 
-1. 从 [Releases](../../releases) 下载 APK 安装
-2. 在 LSPosed 里启用「净果」，作用域勾选红果
-3. 强停红果后打开
+1. 从 [Releases](../../releases) 下载 APK 并安装
+2. 在 LSPosed 中启用本模块，作用域勾选红果短剧
+3. 强行停止红果后重新打开
 
-设置页在桌面「净果」图标里。改完设置强停红果一次才生效。
+设置页在桌面「净果」图标中。修改设置后需强停红果一次。
+
+## 兼容性
+
+| 项目 | 支持 |
+|---|---|
+| 系统 | Android 10+ |
+| 框架 | LSPosed 2.x / Vector（libxposed API 102） |
+| 红果短剧 | 7.2.5.32、7.4.7.32 |
+| 红果漫剧 | 同基线 |
 
 ## 致谢
 
-悬浮件净化与底部导航的处理方式照抄 [clear-tomato](https://github.com/wuqiao309/clear-tomato)（GPL-3.0），
-也参考了 Peeler、FanqieHook、zen、Rain、MyTomato、ReadGuo 等项目。
+悬浮件净化与底部导航的实现参考 [clear-tomato](https://github.com/wuqiao309/clear-tomato)（GPL-3.0），
+另参考 Peeler、FanqieHook、zen、Rain、MyTomato、ReadGuo 等项目。
 
----
+## 免责声明
 
-个人学习研究用途，使用后果自负。MIT License。
+本项目仅供学习研究，使用产生的后果自负。与字节跳动、红果官方无关。
+
+MIT License
