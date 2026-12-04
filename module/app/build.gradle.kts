@@ -23,10 +23,20 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = rootProject.file(project.property("gclean.storeFile") as String)
-            storePassword = project.property("gclean.storePassword") as String
-            keyAlias = project.property("gclean.keyAlias") as String
-            keyPassword = project.property("gclean.keyPassword") as String
+            // 口令放在不入库的 keystore/signing.properties，别写进仓库
+            val signingFile = rootProject.file("keystore/signing.properties")
+            if (signingFile.exists()) {
+                val props = signingFile.readLines()
+                    .filter { it.contains('=') && !it.trim().startsWith("#") }
+                    .associate {
+                        val i = it.indexOf('=')
+                        it.substring(0, i).trim() to it.substring(i + 1).trim()
+                    }
+                storeFile = rootProject.file(props["storeFile"] ?: "keystore/gclean.jks")
+                storePassword = props["storePassword"]
+                keyAlias = props["keyAlias"]
+                keyPassword = props["keyPassword"]
+            }
         }
     }
 
@@ -35,7 +45,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release")
+            // 没有 keystore 时也允许构建（产出未签名 APK），方便别人编译验证
+            if (signingConfigs.getByName("release").storeFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
