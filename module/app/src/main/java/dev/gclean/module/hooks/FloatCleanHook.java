@@ -35,8 +35,15 @@ public final class FloatCleanHook {
     private static final String CLS_MAIN_FLOAT = "com.dragon.read.pages.main.z";
     /** KMP 继续看悬浮球。 */
     private static final String CLS_CONTINUE_BALL = "com.dragon.read.kmp.bookmall.floatview.FloatViewShowManager";
-    /** 冷启动增长条（提现、引导）。 */
-    private static final String CLS_GROWTH = "com.dragon.read.polaris.cold.start.l";
+    /**
+     * 冷启动增长条（提现、引导）。**红果短剧和漫剧是两个类**：
+     * 短剧是 {@code l}，漫剧是 {@code qQgGq}（反编译漫剧 7.4.7.32 确认，
+     * 方法名 {@code tryShowLowTakeCashFloatingView} 两边同名，只是类名混淆不同）。
+     */
+    private static final String[] GROWTH_CANDIDATES = {
+            "com.dragon.read.polaris.cold.start.l",      // 红果短剧
+            "com.dragon.read.polaris.cold.start.qQgGq",  // 红果漫剧
+    };
 
     /** 增长条入口方法名，7.4.x 只剩这两个（漫画引导已被宿主删除）。 */
     private static final String[] GROWTH_ENTRIES = {"m", "tryShowLowTakeCashFloatingView"};
@@ -66,12 +73,21 @@ public final class FloatCleanHook {
         installed += record("purify.pendantTips", hookNamedMethod(xposed, cl, CLS_PENDANT_TIPS, "tryShowFloatTips",
                 null, "一键领红包", "purify.pendantTips"));
 
-        // 两个增长条入口各对应一个开关
-        installed += record("purify.growth.m", hookNamedMethod(xposed, cl, CLS_GROWTH, "m", null,
-                "增长条 m", "purify.growth.m"));
-        installed += record("purify.growth.cash", hookNamedMethod(xposed, cl, CLS_GROWTH,
-                "tryShowLowTakeCashFloatingView", null,
-                "增长条 cash", "purify.growth.cash"));
+        // 两个增长条入口各对应一个开关；候选类逐个试（短剧/漫剧的混淆名不同）
+        int growthM = 0;
+        int growthCash = 0;
+        for (String cls : GROWTH_CANDIDATES) {
+            growthM += hookNamedMethod(xposed, cl, cls, "m", null, "增长条 m", "purify.growth.m");
+            growthCash += hookNamedMethod(xposed, cl, cls,
+                    "tryShowLowTakeCashFloatingView", null,
+                    "增长条 cash", "purify.growth.cash");
+        }
+        installed += growthM + growthCash;
+        // UI 上「屏蔽提现引导条」对应两个 key（growth.m + growth.cash），
+        // 任一装上就算可用——不然漫剧只有 cash 能装上时开关会被隐藏
+        if (growthCash > 0) {
+            INSTALL_RESULT.put("purify.growth.m", Boolean.TRUE);
+        }
 
         return installed;
     }
