@@ -31,6 +31,7 @@ import android.widget.Toast;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,24 +63,33 @@ public class SettingsActivity extends Activity {
     private static final int WARN = 0xFFC0392B;
     private static final int CHIP_OFF = 0xFFEFEFF2;
 
-    /** 分组定义：标题 + 细粒度项（key / 显示名 / 依赖能力）。 */
+    /**
+     * 广告拦截项：按**用户能感知的广告场景**分，不按技术实现分。
+     *
+     * <p>格式 {@code {标题, 副标题, 能力锚点, 物理 key...}}。一个 UI 开关可能对应多个物理 key
+     * （位置层拦截 + 配置层改写要一起关才彻底），这是实现细节，用户不需要知道。
+     */
     private static final String[][] GROUP_AD = {
-            {"ad.short_series_ad", "竖屏中插", CapabilityProbe.CAP_AD_GATE},
-            {"ad.landscape_short_series_ad", "横屏中插", CapabilityProbe.CAP_AD_GATE},
-            {"ad.landscape_short_series_pause_ad", "横屏插入", CapabilityProbe.CAP_AD_GATE},
-            {"ad.series_pause_ad", "竖屏暂停位", CapabilityProbe.CAP_AD_GATE},
-            {"ad.shortVideoAdEnable", "竖屏中插开关", CapabilityProbe.CAP_AD_CONFIG},
-            {"ad.landscapeInsertAdEnable", "横屏插入开关", CapabilityProbe.CAP_AD_CONFIG},
-            {"ad.enableMultiSeriesFlowAd", "连播插入开关", CapabilityProbe.CAP_AD_CONFIG},
+            {"拦截切集广告", "竖屏看剧切下一集时插入的全屏广告", CapabilityProbe.CAP_AD_GATE,
+                    "ad.short_series_ad", "ad.shortVideoAdEnable"},
+            {"拦截横屏广告", "横屏播放器里插入的广告", CapabilityProbe.CAP_AD_GATE,
+                    "ad.landscape_short_series_ad", "ad.landscapeInsertAdEnable"},
+            {"拦截暂停广告", "暂停时压在画面上的广告", CapabilityProbe.CAP_AD_GATE,
+                    "ad.series_pause_ad", "ad.landscape_short_series_pause_ad"},
+            {"拦截连播广告", "连续看多集时插入的广告", CapabilityProbe.CAP_AD_CONFIG,
+                    "ad.enableMultiSeriesFlowAd"},
     };
 
+    /** 界面净化项：按用户看到的「什么东西」分。 */
     private static final String[][] GROUP_PURIFY = {
-            {"purify.pendant", "金币挂件", CapabilityProbe.CAP_PURIFY_PENDANT},
-            {"purify.pendantTips", "一键领红包", CapabilityProbe.CAP_PURIFY_PENDANT_TIPS},
-            {"purify.mainFloat", "首页悬浮窗", CapabilityProbe.CAP_PURIFY_MAIN_FLOAT},
-            {"purify.continueBall", "继续看悬浮球", CapabilityProbe.CAP_PURIFY_CONTINUE_BALL},
-            {"purify.growth.m", "增长条 m", CapabilityProbe.CAP_PURIFY_GROWTH_M},
-            {"purify.growth.cash", "增长条 cash", CapabilityProbe.CAP_PURIFY_GROWTH_CASH},
+            {"屏蔽金币红包挂件", "首页和播放页浮着的金币 / 红包 / 签到入口", CapabilityProbe.CAP_PURIFY_PENDANT,
+                    "purify.pendant", "purify.pendantTips"},
+            {"屏蔽首页弹窗", "进首页时弹出的活动 / 福利浮层", CapabilityProbe.CAP_PURIFY_MAIN_FLOAT,
+                    "purify.mainFloat"},
+            {"屏蔽继续观看悬浮球", "退出播放页后浮在屏幕上的「继续观看」球", CapabilityProbe.CAP_PURIFY_CONTINUE_BALL,
+                    "purify.continueBall"},
+            {"屏蔽提现引导条", "冷启动时冒出来的提现 / 做任务提示", CapabilityProbe.CAP_PURIFY_GROWTH_M,
+                    "purify.growth.m", "purify.growth.cash"},
     };
 
     private final Map<String, Switch> mSwitches = new LinkedHashMap<>();
@@ -163,20 +173,29 @@ public class SettingsActivity extends Activity {
     private void bindValues() {
         Map<String, Boolean> values = SettingsStore.readSwitches();
         for (Map.Entry<String, Switch> e : mSwitches.entrySet()) {
-            if (HookPrefs.KEY_SEPARATE.equals(e.getKey())) {
+            String tag = e.getKey();
+            if (HookPrefs.KEY_SEPARATE.equals(tag)) {
                 continue;
             }
+            // tag 可能是 "key1,key2" 这种多物理 key 的组合：全开才算开
+            boolean on = true;
+            for (String k : tag.split(",")) {
+                if (!Boolean.TRUE.equals(values.get(k))) {
+                    on = false;
+                    break;
+                }
+            }
             Switch s = e.getValue();
-            Boolean v = values.get(e.getKey());
             s.setOnCheckedChangeListener(null);
-            s.setChecked(v == null || v);
+            s.setChecked(on);
             s.setOnCheckedChangeListener(mListener);
         }
         Set<String> hidden = SettingsStore.readHiddenTabs();
         for (Map.Entry<String, Switch> e : mTabSwitches.entrySet()) {
             Switch s = e.getValue();
             s.setOnCheckedChangeListener(null);
-            s.setChecked(!hidden.contains(e.getKey()));
+            // 开关开 = 隐藏该 tab
+            s.setChecked(hidden.contains(e.getKey()));
             s.setOnCheckedChangeListener(mTabListener);
         }
         for (Switch s : mSwitches.values()) {
@@ -219,7 +238,11 @@ public class SettingsActivity extends Activity {
             }
             return;
         }
-        boolean ok = SettingsStore.writeSwitch(key, checked);
+        // tag 可能是多个物理 key（逗号分隔），一起写
+        boolean ok = true;
+        for (String k : key.split(",")) {
+            ok &= SettingsStore.writeSwitch(k, checked);
+        }
         if (ok) {
             Toast.makeText(this, "已保存，重启应用后生效", Toast.LENGTH_SHORT).show();
         } else {
@@ -228,16 +251,17 @@ public class SettingsActivity extends Activity {
         }
     };
 
+    /** 底部导航开关：开 = 隐藏该 tab（与文案「隐藏首页」语义一致）。 */
     private final CompoundButton.OnCheckedChangeListener mTabListener = (button, checked) -> {
         String label = (String) button.getTag();
         Set<String> hidden = SettingsStore.readHiddenTabs();
         if (checked) {
-            hidden.remove(label);
-        } else {
             hidden.add(label);
+        } else {
+            hidden.remove(label);
         }
         if (SettingsStore.writeHiddenTabs(hidden)) {
-            Toast.makeText(this, label + (checked ? " 已恢复" : " 已隐藏") + "，重启应用后生效",
+            Toast.makeText(this, label + (checked ? " 已隐藏" : " 已恢复显示") + "，重启应用后生效",
                     Toast.LENGTH_SHORT).show();
         } else {
             button.setChecked(!checked);
@@ -327,10 +351,10 @@ public class SettingsActivity extends Activity {
 
         root.addView(scopeCard(multiApp, installed));
 
-        // 分组卡片（点进去看细项）
-        root.addView(groupCard("广告拦截", "中插、暂停位、配置开关", "ad"));
-        root.addView(groupCard("界面净化", "红包、挂件、悬浮球、增长条", "purify"));
-        root.addView(groupCard("底部导航", "逐个控制显隐", "tabs"));
+        // 分组卡片（点进去看细项）。副标题列出覆盖范围，照 zen 的写法
+        root.addView(groupCard("广告拦截", "切集 · 横屏 · 暂停 · 连播", "ad"));
+        root.addView(groupCard("界面净化", "红包挂件 · 弹窗 · 悬浮球 · 提现条", "purify"));
+        root.addView(groupCard("底部导航", "逐项勾选要隐藏的 tab", "tabs"));
 
         if (highRefresh) {
             LinearLayout display = card("显示");
@@ -400,19 +424,19 @@ public class SettingsActivity extends Activity {
             root.addView(box);
         } else if ("purify".equals(mGroup)) {
             root.addView(text("界面净化", 20, TITLE, true));
-            LinearLayout box = card("红包、挂件、悬浮球、增长条");
+            LinearLayout box = card("红包挂件 · 弹窗 · 悬浮球 · 提现条");
             addGroupItems(box, GROUP_PURIFY, caps, values, enabled);
             root.addView(box);
         } else if ("tabs".equals(mGroup)) {
             root.addView(text("底部导航", 20, TITLE, true));
-            LinearLayout box = card("关闭的 tab 不再出现在底栏");
+            LinearLayout box = card("逐项勾选要隐藏的 tab，勾选即隐藏");
             Set<String> hidden = SettingsStore.readHiddenTabs();
             String[] labels = {"首页", "剧场", "商城", "福利", "我的", "书架"};
             for (int i = 0; i < labels.length; i++) {
                 if (i > 0) {
                     box.addView(divider());
                 }
-                box.addView(tabRow(labels[i], !hidden.contains(labels[i]), enabled));
+                box.addView(tabRow(labels[i], hidden.contains(labels[i]), enabled));
             }
             root.addView(box);
         }
@@ -467,18 +491,26 @@ public class SettingsActivity extends Activity {
         boolean first = true;
         int shown = 0;
         for (String[] item : items) {
-            String key = item[0], label = item[1], capKey = item[2];
+            String title = item[0], desc = item[1], capKey = item[2];
             // 能力探测：不支持的项直接不显示
             if (!Boolean.TRUE.equals(caps.get(capKey))) {
                 continue;
             }
+            String[] keys = Arrays.copyOfRange(item, 3, item.length);
             if (!first) {
                 box.addView(divider());
             }
             first = false;
             shown++;
-            Boolean v = values.get(key);
-            box.addView(switchRow(label + capAnnotation(capKey), key, v == null || v, enabled));
+            // 一个 UI 项对应多个物理 key：全开才算开，关的时候一起关
+            boolean on = true;
+            for (String k : keys) {
+                if (!Boolean.TRUE.equals(values.get(k))) {
+                    on = false;
+                    break;
+                }
+            }
+            box.addView(switchRow(title + capAnnotation(capKey), desc, keys, on, enabled));
         }
         if (shown == 0) {
             TextView tip = text("当前版本不支持此功能", 13, SUB, false);
@@ -495,24 +527,24 @@ public class SettingsActivity extends Activity {
         TextView allOn = text("全选", 14, ACCENT, true);
         allOn.setOnClickListener(v -> setGroup(items, caps, true));
         row.addView(allOn);
-        TextView spacer = text("　", 14, TITLE, false);
-        row.addView(spacer);
+        row.addView(text("　", 14, TITLE, false));
         TextView allOff = text("全不选", 14, WARN, true);
         allOff.setOnClickListener(v -> setGroup(items, caps, false));
         row.addView(allOff);
         box.addView(row);
     }
 
-    /** 批量开关该组里所有"支持"的项。 */
+    /** 批量开关该组里所有"支持"的项（每项会展开成多个物理 key）。 */
     private void setGroup(String[][] items, Map<String, Boolean> caps, boolean on) {
         int n = 0;
         for (String[] item : items) {
-            String key = item[0], capKey = item[2];
+            String capKey = item[2];
             if (!Boolean.TRUE.equals(caps.get(capKey))) {
                 continue;
             }
-            if (SettingsStore.writeSwitch(key, on)) {
-                n++;
+            n++;
+            for (int i = 3; i < item.length; i++) {
+                SettingsStore.writeSwitch(item[i], on);
             }
         }
         reload(true);
@@ -641,7 +673,9 @@ public class SettingsActivity extends Activity {
         return row;
     }
 
-    private LinearLayout switchRow(String title, String desc, String key, boolean value) {
+    /** 带副标题的开关行，tag 存的是**多个物理 key**（逗号分隔）。 */
+    private LinearLayout switchRow(String title, String desc, String[] keys,
+                                   boolean value, boolean enabled) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -659,30 +693,42 @@ public class SettingsActivity extends Activity {
         }
         row.addView(texts);
 
+        String tag = String.join(",", keys);
         Switch sw = new Switch(this);
-        sw.setTag(key);
+        sw.setTag(tag);
         sw.setChecked(value);
-        sw.setEnabled(SettingsStore.connected());
+        sw.setEnabled(enabled);
         sw.setOnCheckedChangeListener(mListener);
         row.addView(sw);
-        mSwitches.put(key, sw);
+        mSwitches.put(tag, sw);
         return row;
     }
 
-    private LinearLayout tabRow(String label, boolean shown, boolean enabled) {
+    /** 单 key 的开关行（强制高刷、隐藏图标这类）。 */
+    private LinearLayout switchRow(String title, String desc, String key, boolean value) {
+        return switchRow(title, desc, new String[]{key}, value, SettingsStore.connected());
+    }
+
+    /** @param hidden true 表示这个 tab 现在被隐藏（开关打开） */
+    private LinearLayout tabRow(String label, boolean hidden, boolean enabled) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(11), 0, dp(11));
 
-        TextView t = text(label, 15, TITLE, false);
-        t.setLayoutParams(new LinearLayout.LayoutParams(0,
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setLayoutParams(new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(t);
+        texts.addView(text("隐藏" + label, 15, TITLE, false));
+        TextView d = text("打开后底栏不再显示「" + label + "」", 12, SUB, false);
+        d.setPadding(0, dp(3), 0, 0);
+        texts.addView(d);
+        row.addView(texts);
 
         Switch sw = new Switch(this);
         sw.setTag(label);
-        sw.setChecked(shown);
+        sw.setChecked(hidden);
         sw.setEnabled(enabled);
         sw.setOnCheckedChangeListener(mTabListener);
         row.addView(sw);
