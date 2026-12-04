@@ -129,25 +129,27 @@ public class GcleanModule extends XposedModule {
 
         // 漫剧的设置页是原生 RecyclerView（红果短剧是 Compose），走另一条插入路径
         try {
-            RecyclerViewEntryHook.install(this, cl);
+            // 暫时停用：往宿主的 RecyclerView 里插项，ViewHolder 类型不匹配会把设置页搞崩。
+        // 等找到可靠的插法再开。漫剧的入口先走浮层兜底（SettingsEntryHook）。
+        // RecyclerViewEntryHook.install(this, cl);
         } catch (Throwable t) {
             GcleanLog.e("设置入口(RecyclerView)安装失败", t);
         }
 
         // 设置页入口：优先做成宿主原生的一行（改 Compose 的数据源），
         // 结构对不上才退回「底部浮层卡片」这个次优方案。
+        // 入口按宿主分流：
+        //   红果短剧（Compose 设置页）→ 原生行，hongguo 那套，观感最好
+        //   其它（漫剧是 RecyclerView）→ 浮层兜底，不崩优先
         int entryHooks = 0;
         try {
-            entryHooks = NativeSettingsEntry.install(this, cl);
-        } catch (Throwable t) {
-            GcleanLog.e("原生入口安装失败", t);
-        }
-        if (entryHooks == 0) {
-            try {
+            if ("com.phoenix.read".equals(pkg)) {
+                entryHooks = NativeSettingsEntry.install(this, cl);
+            } else {
                 entryHooks = SettingsEntryHook.install(this, cl);
-            } catch (Throwable t) {
-                GcleanLog.e("浮层入口安装失败", t);
             }
+        } catch (Throwable t) {
+            GcleanLog.e("入口安装失败", t);
         }
         // 注意：不要再装 InHostPanelPageHook——二级页现在是「数据源直接返回宿主的开关行」，
         // 由宿主自己渲染；再套一层自绘 View 反而会把它盖掉。

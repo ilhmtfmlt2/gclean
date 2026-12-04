@@ -10,6 +10,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -168,16 +169,56 @@ public final class RecyclerViewEntryHook {
             }
             return chain.proceed();
         });
+
+        // RecyclerView 会在滚动/回收时调用一堆 ViewHolder 相关方法，
+        // 它们都会把 holder 强转成宿主自己的子类——不短路就 ClassCastException。
+        for (String name : new String[]{
+                "onViewRecycled", "onViewAttachedToWindow", "onViewDetachedFromWindow"}) {
+            Method m = HookUtil.methodOf(clazz, name,
+                    "androidx.recyclerview.widget.RecyclerView$ViewHolder");
+            if (m != null) {
+                doHook(m, "gclean.entry.rv." + name, chain ->
+                        isOurRow(chain.getArg(0)) ? null : chain.proceed());
+            }
+        }
+        // onFailedToRecycleView 要返回 true（表示「已处理，别再折腾」）
+        Method fail = HookUtil.methodOf(clazz, "onFailedToRecycleView",
+                "androidx.recyclerview.widget.RecyclerView$ViewHolder");
+        if (fail != null) {
+            doHook(fail, "gclean.entry.rv.fail", chain ->
+                    isOurRow(chain.getArg(0)) ? Boolean.TRUE : chain.proceed());
+        }
         return true;
     }
 
-    /** 反射造一个 {@code RecyclerView.ViewHolder}，包着我们那行 View。 */
+    /**
+     * 反射造一个 {@code RecyclerView.ViewHolder}，包着我们那行 View。
+     *
+     * <p>给行打个标记：后面所有接触 ViewHolder 的方法都靠它判断「是不是我们的行」，
+     * 是就短路。否则宿主会把它强转成自己的 ViewHolder 子类，直接 ClassCastException。
+     */
     private static Object newHolder(Context ctx, Activity owner) throws Exception {
+        View row = buildRow(ctx, owner);
+        row.setTag(TAG_ROW, Boolean.TRUE);
         Class<?> holderCls = Class.forName(
                 "androidx.recyclerview.widget.RecyclerView$ViewHolder", false, sHostLoader);
         Constructor<?> ctor = holderCls.getDeclaredConstructor(View.class);
         ctor.setAccessible(true);
-        return ctor.newInstance(buildRow(ctx, owner));
+        return ctor.newInstance(row);
+    }
+
+    /** 行标记的 key。 */
+    private static final int TAG_ROW = 0x7F5E0003;
+
+    /** 这个 ViewHolder 是不是我们造的那行。 */
+    private static boolean isOurRow(Object holder) {
+        try {
+            Field itemView = holder.getClass().getField("itemView");
+            Object v = itemView.get(holder);
+            return v instanceof View && Boolean.TRUE.equals(((View) v).getTag(TAG_ROW));
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /** 一行「净果设置」：和宿主列表项同高同边距，点击打开面板。 */
