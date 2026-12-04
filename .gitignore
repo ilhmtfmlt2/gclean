@@ -1,0 +1,43 @@
+# 构建产物
+module/build/
+module/app/build/
+module/.gradle/
+module/local.properties
+
+# 签名私钥，绝不入库
+module/keystore/
+*.jks
+*.keystore
+
+# 大件参考资料（参考项目源码/反编译/APK，均为第三方，版权不属于本项目，不入库）
+refs/
+apk/
+
+# 与本项目无关的嵌套仓库
+dream-hook/
+
+# 离线验证的编译输出
+tools/probe/
+tools/probe-test/
+tools/libxposed/
+
+# 第三方工具/库（可重新下载，体积大）
+tools/bin/
+tools/lib/
+tools/svc101/
+tools/svc101.aar
+tools/apktool_*.jar
+tools/jadx-*.zip
+tools/LICENSE
+tools/README.md
+tools/dl_*.txt
+tools/gclean.conf
+
+# IDE
+.idea/
+*.iml
+
+# 运行期临时文件
+*.log
+shot*.png
+tmp_*.xml

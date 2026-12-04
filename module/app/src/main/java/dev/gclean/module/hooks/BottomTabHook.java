@@ -1,0 +1,147 @@
+package dev.gclean.module.hooks;
+
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import java.lang.reflect.Method;
+
+import dev.gclean.module.GcleanLog;
+import dev.gclean.module.HookPrefs;
+import io.github.libxposed.api.XposedInterface;
+
+/**
+ * 底部主导航精简。
+ *
+ * <p>注入点：{@code com.dragon.read.widget.BottomTabBarLayout#r3(ex7.g)} ——
+ * 底栏每加一颗 tab 都会走这里（内部 {@code getTabButtonList().add()} + {@code addView()}），
+ * 整个方法不执行就等于这颗 tab 从来没出现过。
+ *
+ * <p>判断依据用 tab 上的文本（首页/剧场/商城/福利/我的），比枚举名直观，
+ * 用户看到什么就关什么；取不到文本就放行，不会误伤。
+ *
+ * @author HarrySuta (GitHub: ilhmtfmlt2)
+ */
+public final class BottomTabHook {
+
+    private static final String CLS_BAR = "com.dragon.read.widget.BottomTabBarLayout";
+
+    private BottomTabHook() {
+    }
+
+    public static int install(XposedInterface xposed, ClassLoader cl) {
+        Class<?> bar = load(cl, CLS_BAR);
+        if (bar == null) {
+            GcleanLog.d("底部导航: 找不到 BottomTabBarLayout");
+            return 0;
+        }
+
+        Method target = null;
+        // 优先按当前版本的混淆名，其次按「单参数 + 参数是带 getView() 的接口」兜底
+        try {
+            for (Method m : bar.getDeclaredMethods()) {
+                if ("r3".equals(m.getName()) && m.getParameterTypes().length == 1) {
+                    target = m;
+                    break;
+                }
+            }
+        } catch (Throwable ignored) {
+            // 继续走兜底
+        }
+        if (target == null) {
+            for (Method m : bar.getDeclaredMethods()) {
+                Class<?>[] p = m.getParameterTypes();
+                if (p.length != 1 || !p[0].isInterface() || p[0] == View.class) {
+                    continue;
+                }
+                boolean hasGetView = false;
+                for (Method im : p[0].getMethods()) {
+                    if ("getView".equals(im.getName()) && im.getParameterTypes().length == 0) {
+                        hasGetView = true;
+                        break;
+                    }
+                }
+                if (hasGetView) {
+                    target = m;
+                    break;
+                }
+            }
+        }
+        if (target == null) {
+            GcleanLog.d("底部导航: 找不到添加 tab 的方法");
+            return 0;
+        }
+
+        final Method add = target;
+        try {
+            xposed.hook(add)
+                    .setId("gclean.bottomtab")
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        String label = labelOf(chain.getArg(0));
+                        HookPrefs.refreshIfStale();
+                        if (label != null && HookPrefs.hiddenTabs.contains(label)) {
+                            GcleanLog.i("底部导航: 隐藏 " + label);
+                            return null;
+                        }
+                        if (label != null) {
+                            GcleanLog.d("底部导航: 保留 " + label);
+                        }
+                        return chain.proceed();
+                    });
+            GcleanLog.d("底部导航 hook 已安装: " + add.getName());
+            return 1;
+        } catch (Throwable t) {
+            GcleanLog.w("底部导航 hook 安装失败: " + t);
+            return 0;
+        }
+    }
+
+    /** 从 tab 按钮对象拿到它 View 上的文字。 */
+    private static String labelOf(Object button) {
+        if (button == null) {
+            return null;
+        }
+        try {
+            Method getView = button.getClass().getMethod("getView");
+            getView.setAccessible(true);
+            Object view = getView.invoke(button);
+            if (view instanceof View) {
+                return findText((View) view, 0);
+            }
+        } catch (Throwable ignored) {
+            // 拿不到就放行
+        }
+        return null;
+    }
+
+    private static String findText(View view, int depth) {
+        if (view == null || depth > 8) {
+            return null;
+        }
+        if (view instanceof TextView) {
+            CharSequence t = ((TextView) view).getText();
+            if (t != null && t.length() > 0) {
+                return t.toString().trim();
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                String t = findText(group.getChildAt(i), depth + 1);
+                if (t != null && !t.isEmpty()) {
+                    return t;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Class<?> load(ClassLoader cl, String name) {
+        try {
+            return Class.forName(name, false, cl);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+}

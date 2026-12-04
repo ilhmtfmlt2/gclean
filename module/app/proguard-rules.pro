@@ -1,0 +1,2 @@
+-keep class dev.gclean.module.GcleanModule { *; }
+-keep class dev.gclean.** { *; }

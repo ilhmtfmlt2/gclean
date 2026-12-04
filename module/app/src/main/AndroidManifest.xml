@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Android 11+ 包可见性：不声明就查不到这两个应用的版本 -->
+    <queries>
+        <package android:name="com.phoenix.read" />
+        <package android:name="com.kylin.read" />
+    </queries>
+
+    <!-- 现代 API：模块名称取 android:label，简介取 android:description，module.prop 只管框架配置 -->
+    <application
+        android:allowBackup="false"
+        android:description="@string/module_desc"
+        android:hasCode="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true">
+
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+
+        <!-- 桌面入口做成 alias：可以在设置里启用/停用，实现「隐藏图标」 -->
+        <activity-alias
+            android:name=".LauncherAlias"
+            android:description="@string/module_desc"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:targetActivity=".ui.SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+    </application>
+
+</manifest>

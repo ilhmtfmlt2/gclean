@@ -1,0 +1,148 @@
+package dev.gclean.module.hooks;
+
+import android.app.Activity;
+import android.content.Context;
+import android.view.ViewGroup;
+
+import java.lang.reflect.Method;
+
+import dev.gclean.module.GcleanLog;
+import dev.gclean.module.HookPrefs;
+import io.github.libxposed.api.XposedInterface;
+
+/**
+ * 界面净化：红包、金币挂件、继续看悬浮球、冷启动增长条。
+ *
+ * <p>实现照抄 clear-tomato（GPL-3.0）的 {@code FloatingBall.kt}：
+ * 不去拦 View 的创建（会误伤正常界面），而是关掉「要不要显示」的开关，
+ * 或者让挂载方法直接返回 null。
+ *
+ * <p>类名与签名在红果 7.4.7.32 上逐个核对过；找不到就跳过并打日志，不影响其它功能。
+ * 每个 hook 内部都判断 {@link HookPrefs#purify}，开关改了立即生效。
+ *
+ * @author HarrySuta (GitHub: ilhmtfmlt2)
+ */
+public final class FloatCleanHook {
+
+    /** UG SDK 的金币/红包挂件控制器（KMP 版）。 */
+    private static final String CLS_PENDANT = "com.bytedance.ug.sdk.kmp.novel.pendant.manager.PendantController";
+    /** 老式「一键领」挂件入口。 */
+    private static final String CLS_PENDANT_TIPS = "com.bytedance.ug.sdk.novel.pendant.PendantFloatTipsServiceImpl";
+    /** 首页悬浮窗（继续看旧实现）。 */
+    private static final String CLS_MAIN_FLOAT = "com.dragon.read.pages.main.z";
+    /** KMP 继续看悬浮球。 */
+    private static final String CLS_CONTINUE_BALL = "com.dragon.read.kmp.bookmall.floatview.FloatViewShowManager";
+    /** 冷启动增长条（提现、引导）。 */
+    private static final String CLS_GROWTH = "com.dragon.read.polaris.cold.start.l";
+
+    /** 增长条入口方法名，7.4.x 只剩这两个（漫画引导已被宿主删除）。 */
+    private static final String[] GROWTH_ENTRIES = {"m", "tryShowLowTakeCashFloatingView"};
+
+    private FloatCleanHook() {
+    }
+
+    public static int install(XposedInterface xposed, ClassLoader cl) {
+        int installed = 0;
+
+        installed += hookMountMethod(xposed, cl, CLS_PENDANT,
+                new Class<?>[]{ViewGroup.class, int.class, Context.class}, "金币挂件");
+        installed += hookMountMethod(xposed, cl, CLS_CONTINUE_BALL,
+                new Class<?>[]{Context.class}, "继续看悬浮球");
+        installed += hookNamedMethod(xposed, cl, CLS_MAIN_FLOAT, "h",
+                new Class<?>[]{Activity.class}, "首页悬浮窗");
+        installed += hookNamedMethod(xposed, cl, CLS_PENDANT_TIPS, "tryShowFloatTips",
+                null, "一键领红包");
+
+        for (String entry : GROWTH_ENTRIES) {
+            installed += hookNamedMethod(xposed, cl, CLS_GROWTH, entry, null, "增长条 " + entry);
+        }
+
+        return installed;
+    }
+
+    /** 按参数类型找并 hook 全部匹配的方法（同名重载时不会漏）。 */
+    private static int hookMountMethod(XposedInterface xposed, ClassLoader cl,
+                                       String className, Class<?>[] params, String label) {
+        Class<?> clazz = load(cl, className);
+        if (clazz == null) {
+            return 0;
+        }
+        int n = 0;
+        for (Method m : clazz.getDeclaredMethods()) {
+            if (matches(m, null, params)) {
+                n += hookNull(xposed, m, label);
+            }
+        }
+        if (n == 0) {
+            GcleanLog.d("净化: " + className + " 里没找到 " + label + " 的挂载方法");
+        }
+        return n;
+    }
+
+    private static int hookNamedMethod(XposedInterface xposed, ClassLoader cl,
+                                       String className, String methodName,
+                                       Class<?>[] params, String label) {
+        Class<?> clazz = load(cl, className);
+        if (clazz == null) {
+            return 0;
+        }
+        int n = 0;
+        for (Method m : clazz.getDeclaredMethods()) {
+            if (!m.getName().equals(methodName)) {
+                continue;
+            }
+            if (params != null && !matches(m, methodName, params)) {
+                continue;
+            }
+            n += hookNull(xposed, m, label);
+        }
+        if (n == 0) {
+            GcleanLog.d("净化: " + className + "#" + methodName + " 不存在（" + label + "）");
+        }
+        return n;
+    }
+
+    private static int hookNull(XposedInterface xposed, Method method, String label) {
+        try {
+            xposed.hook(method)
+                    .setId("gclean.purify." + label)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        if (!HookPrefs.purify) {
+                            return chain.proceed();
+                        }
+                        GcleanLog.i("净化: 屏蔽" + label);
+                        return null;
+                    });
+            GcleanLog.d("净化 hook 已安装: " + label);
+            return 1;
+        } catch (Throwable t) {
+            GcleanLog.w("净化 hook 安装失败(" + label + "): " + t);
+            return 0;
+        }
+    }
+
+    private static boolean matches(Method m, String name, Class<?>[] params) {
+        if (name != null && !m.getName().equals(name)) {
+            return false;
+        }
+        Class<?>[] actual = m.getParameterTypes();
+        if (actual.length != params.length) {
+            return false;
+        }
+        for (int i = 0; i < params.length; i++) {
+            if (actual[i] != params[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Class<?> load(ClassLoader cl, String name) {
+        try {
+            return Class.forName(name, false, cl);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+}
