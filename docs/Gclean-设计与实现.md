@@ -638,7 +638,70 @@ install summary: config=3 gate=1 refresh=1 purify=6 tabs=1 | scope=shared midrol
 排除：`refs/`（第三方参考项目源码，版权不属于本项目）、`apk/`、
 `module/keystore/`（签名私钥）、`tools/` 里的第三方 jar/zip（apktool、jadx、libxposed 解包）。
 
-## 13. 未验证项
+## 13. 能力探测与细粒度配置（2026-12-04）
+
+用户要求：不要硬编码功能列表，要**动态从系统提取**、按能力显示，每一级做细。
+参考了抖音某个模块的做法（进去先扫接口状态，支持才给开）。
+
+### 13.1 能力探测
+
+模块 App 侧扫宿主 APK 的 dex（字节包含，不解析结构），判断关键类是否存在：
+
+| 能力 | 锚点类 | 控制 |
+|---|---|---|
+| `ad.gate` | `NsAdImpl` | 位置层 4 个广告位开关 |
+| `ad.config` | `Gson` | 配置层 3 个字段开关 |
+| `tabs` | `BottomTabBarLayout` | 底部导航 |
+| `purify.pendant` | `PendantController` | 金币挂件 |
+| `purify.pendantTips` | `PendantFloatTipsServiceImpl` | 一键领红包 |
+| `purify.mainFloat` | `pages.main.z` | 首页悬浮窗 |
+| `purify.continueBall` | `FloatViewShowManager` | 继续看悬浮球 |
+| `purify.growth.m` / `purify.growth.cash` | `polaris.cold.start.l` | 两条增长条 |
+
+宿主升级把类删了 → 探测结果 false → UI 自动隐藏该开关，不会给用户一个按了没反应的东西。
+
+**为什么不写进 remote file 给 hook 侧用**：注入进程的 `openRemoteFile` 是只读的，写不了。
+能力表只给 UI 用（决定显示），hook 侧自己判断 hook 装没装上。
+
+### 13.2 细粒度配置
+
+粗粒度的 `midroll`/`pause`/`purify` 总开关拆成 13 个独立 key：
+
+```
+ad.short_series_ad=1          ← 位置层拦截
+ad.landscape_short_series_ad=1
+ad.landscape_short_series_pause_ad=1
+ad.series_pause_ad=1
+ad.shortVideoAdEnable=1       ← 配置层改写
+ad.landscapeInsertAdEnable=1
+ad.enableMultiSeriesFlowAd=1
+purify.pendant=1              ← 界面净化
+purify.pendantTips=1
+purify.mainFloat=1
+purify.continueBall=1
+purify.growth.m=1
+purify.growth.cash=1
+```
+
+好处：能单独关某一项而不影响其它（比如只关竖屏中插、留横屏）。
+
+### 13.3 分级 UI
+
+一级是分组卡片（广告拦截 / 界面净化 / 底部导航 / 显示），点进去二级看该组的细粒度开关，
+顶部「← 返回」回一级。不支持的项在二级页里直接不显示。
+
+### 13.4 真机验证
+
+关掉「竖屏中插」后重启红果：
+
+```
+install summary: ... switches=12/13 ...
+配置改写: AdConfigModel.adAvailableConfig 关闭 3 个广告位   ← 从 4 个变 3 个
+```
+
+`short_series_ad` 不再被改写，其余 3 个照常——细粒度真的生效。
+
+## 14. 未验证项
 
 - 竖屏中插 `short_series_ad`、暂停位 `series_pause_ad` 尚未在真机上观察到调用
   （本次只验证了横屏播放器这一条链路；两个位置已被同一张 `adAvailableConfig` 表关掉）。

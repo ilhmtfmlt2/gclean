@@ -70,24 +70,20 @@ public final class Constants {
         BLOCKED_POSITIONS = Collections.unmodifiableSet(all);
     }
 
-    /** 按当前开关判断某个广告位要不要拦。 */
+    /** 按细粒度开关判断某个广告位要不要拦。 */
     public static boolean isBlocked(String position) {
         HookPrefs.refreshIfStale();
-        if (HookPrefs.midroll && BLOCK_MIDROLL.contains(position)) {
-            return true;
-        }
-        return HookPrefs.pause && BLOCK_PAUSE.contains(position);
+        return HookPrefs.isOn("ad." + position);
     }
 
-    /** 按当前开关返回需要处理的广告位。 */
+    /** 按细粒度开关返回需要处理的广告位。 */
     public static java.util.List<String> activePositions() {
         HookPrefs.refreshIfStale();
         java.util.ArrayList<String> list = new java.util.ArrayList<>();
-        if (HookPrefs.midroll) {
-            list.addAll(BLOCK_MIDROLL);
-        }
-        if (HookPrefs.pause) {
-            list.addAll(BLOCK_PAUSE);
+        for (String p : BLOCKED_POSITIONS) {
+            if (HookPrefs.isOn("ad." + p)) {
+                list.add(p);
+            }
         }
         return list;
     }

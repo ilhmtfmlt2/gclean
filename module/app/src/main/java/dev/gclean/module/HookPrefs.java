@@ -22,19 +22,21 @@ import io.github.libxposed.api.XposedInterface;
  * App 侧 {@code XposedService.openRemoteFile}，注入进程侧 {@code XposedModule.openRemoteFile}，
  * 两边是同一份文件，不需要 ContentProvider）。
  *
- * <p>读取做了 2 秒 TTL 惰性刷新：中插/暂停/高刷这类**持续调用**的判定点能跟着开关走；
- * 但界面净化、底部导航的 hook 只在创建时跑一次，改开关后已创建的不回炉，要重启应用。
+ * <h3>细粒度开关</h3>
+ * 不再用「中插广告 / 界面净化」这种粗粒度总开关，而是每个广告位、每个挂件一个 key：
+ * <pre>
+ * ad.short_series_ad=1
+ * ad.series_pause_ad=1
+ * ad.shortVideoAdEnable=1
+ * purify.pendant=1
+ * purify.growth.m=1
+ * </pre>
+ * 好处是能单独关掉某一项而不影响其它，也方便按能力探测结果只显示真支持的项。
  *
  * <h3>配置作用域</h3>
  * 红果短剧（com.phoenix.read）和红果漫剧（com.kylin.read）是两个 App，配置支持两种模式：
- * <ul>
- *   <li>{@code separate=0}（默认）：两个 App 共用 {@code shared.*} 一套配置；</li>
- *   <li>{@code separate=1}：各读各的 {@code <包名>.*}，互不影响。</li>
- * </ul>
- * 键名格式固定为 {@code <scope>.<key>}，scope 是 {@code shared} 或包名；
- * 找不到时回落到无前缀的旧键，保证老配置不丢。
- *
- * <p>为避免每次 hook 都读盘，这里做了 2 秒 TTL 的惰性刷新。
+ * {@code separate=0}（默认）共用 {@code shared.*}；{@code separate=1} 各读各的 {@code <包名>.*}。
+ * 键名格式 {@code <scope>.<key>}，读取顺序：当前 scope → {@code shared} → 无前缀旧键。
  *
  * @author HarrySuta (GitHub: ilhmtfmlt2)
  */
@@ -43,31 +45,44 @@ public final class HookPrefs {
     public static final String FILE = "gclean.conf";
 
     public static final String KEY_SEPARATE = "separate";
-    public static final String KEY_MIDROLL = "midroll";
-    public static final String KEY_PAUSE = "pause";
-    public static final String KEY_REFRESH = "refresh";
-    public static final String KEY_PURIFY = "purify";
-    public static final String KEY_HIDE_ICON = "hide_icon";
     public static final String KEY_TABS_HIDDEN = "tabs_hidden";
+    public static final String KEY_REFRESH = "refresh";
+    public static final String KEY_HIDE_ICON = "hide_icon";
 
     /** 共用配置的 scope 名。 */
     public static final String SCOPE_SHARED = "shared";
 
+    /** 全部细粒度开关的 key。缺失时默认开启（保持既有行为）。 */
+    public static final String[] SWITCH_KEYS = {
+            // 广告位（位置层拦截）
+            "ad.short_series_ad",
+            "ad.landscape_short_series_ad",
+            "ad.landscape_short_series_pause_ad",
+            "ad.series_pause_ad",
+            // 广告配置字段（配置层改写）
+            "ad.shortVideoAdEnable",
+            "ad.landscapeInsertAdEnable",
+            "ad.enableMultiSeriesFlowAd",
+            // 界面净化
+            "purify.pendant",
+            "purify.pendantTips",
+            "purify.mainFloat",
+            "purify.continueBall",
+            "purify.growth.m",
+            "purify.growth.cash",
+    };
+
     /** 是否分应用配置。 */
     public static volatile boolean separate = false;
-
-    /** 中插广告（竖屏 / 横屏 / 连播）。 */
-    public static volatile boolean midroll = true;
-    /** 暂停位广告。 */
-    public static volatile boolean pause = true;
-    /** 强制高刷（解除宿主对刷新率的锁定）。 */
+    /** 强制高刷。 */
     public static volatile boolean refresh = true;
-    /** 界面净化：红包、金币挂件、悬浮条。 */
-    public static volatile boolean purify = true;
-    /** 隐藏桌面图标（只影响 launcher 入口，不影响注入）。 */
+    /** 隐藏桌面图标。 */
     public static volatile boolean hideIcon = false;
     /** 要隐藏的底部 tab 文案。 */
     public static final Set<String> hiddenTabs = ConcurrentHashMap.newKeySet();
+
+    /** 细粒度开关快照（key → 是否开启）。 */
+    public static final Map<String, Boolean> switches = new ConcurrentHashMap<>();
 
     private static final long TTL_MS = 2000L;
     private static volatile long sLastCheck;
@@ -90,6 +105,12 @@ public final class HookPrefs {
     /** 当前进程生效的 scope。 */
     public static String scope() {
         return separate && !sPackage.isEmpty() ? sPackage : SCOPE_SHARED;
+    }
+
+    /** 某个细粒度开关是否开启（缺失默认开）。 */
+    public static boolean isOn(String key) {
+        Boolean v = switches.get(key);
+        return v == null || v;
     }
 
     /** 超过 TTL 才真正读一次文件。 */
@@ -123,24 +144,22 @@ public final class HookPrefs {
                 sEverRead = true;
             }
         } catch (FileNotFoundException e) {
-            // App 还没写过配置，用默认值
             sEverRead = true;
         } catch (Throwable t) {
-            // 框架不支持远程文件时也不该影响拦截
             return;
         }
         apply(raw);
     }
 
     private static void apply(Map<String, String> raw) {
-        // separate 是全局开关，只能读裸键：走 value() 会先按 scope() 找，
-        // 而 scope() 本身依赖上一次的 separate 值，读自己的状态用自己，自引用。
+        // separate 是全局开关，只能读裸键（走 value() 会用上一次的 separate 值，自引用）
         separate = "1".equals(raw.get(KEY_SEPARATE));
-        midroll = bool(raw, KEY_MIDROLL, true);
-        pause = bool(raw, KEY_PAUSE, true);
         refresh = bool(raw, KEY_REFRESH, true);
-        purify = bool(raw, KEY_PURIFY, true);
         hideIcon = bool(raw, KEY_HIDE_ICON, false);
+
+        for (String key : SWITCH_KEYS) {
+            switches.put(key, bool(raw, key, true));
+        }
 
         hiddenTabs.clear();
         String tabs = value(raw, KEY_TABS_HIDDEN);
@@ -173,7 +192,13 @@ public final class HookPrefs {
     }
 
     public static String summary() {
-        return "scope=" + scope() + " midroll=" + midroll + " pause=" + pause
-                + " refresh=" + refresh + " purify=" + purify + " tabs=" + hiddenTabs;
+        int on = 0;
+        for (Boolean v : switches.values()) {
+            if (v) {
+                on++;
+            }
+        }
+        return "scope=" + scope() + " switches=" + on + "/" + SWITCH_KEYS.length
+                + " refresh=" + refresh + " tabs=" + hiddenTabs;
     }
 }

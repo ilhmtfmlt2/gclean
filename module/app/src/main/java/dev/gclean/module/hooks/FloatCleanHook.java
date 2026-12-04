@@ -48,24 +48,29 @@ public final class FloatCleanHook {
         int installed = 0;
 
         installed += hookMountMethod(xposed, cl, CLS_PENDANT,
-                new Class<?>[]{ViewGroup.class, int.class, Context.class}, "金币挂件");
+                new Class<?>[]{ViewGroup.class, int.class, Context.class},
+                "金币挂件", "purify.pendant");
         installed += hookMountMethod(xposed, cl, CLS_CONTINUE_BALL,
-                new Class<?>[]{Context.class}, "继续看悬浮球");
+                new Class<?>[]{Context.class}, "继续看悬浮球", "purify.continueBall");
         installed += hookNamedMethod(xposed, cl, CLS_MAIN_FLOAT, "h",
-                new Class<?>[]{Activity.class}, "首页悬浮窗");
+                new Class<?>[]{Activity.class}, "首页悬浮窗", "purify.mainFloat");
         installed += hookNamedMethod(xposed, cl, CLS_PENDANT_TIPS, "tryShowFloatTips",
-                null, "一键领红包");
+                null, "一键领红包", "purify.pendantTips");
 
-        for (String entry : GROWTH_ENTRIES) {
-            installed += hookNamedMethod(xposed, cl, CLS_GROWTH, entry, null, "增长条 " + entry);
-        }
+        // 两个增长条入口各对应一个开关
+        installed += hookNamedMethod(xposed, cl, CLS_GROWTH, "m", null,
+                "增长条 m", "purify.growth.m");
+        installed += hookNamedMethod(xposed, cl, CLS_GROWTH,
+                "tryShowLowTakeCashFloatingView", null,
+                "增长条 cash", "purify.growth.cash");
 
         return installed;
     }
 
     /** 按参数类型找并 hook 全部匹配的方法（同名重载时不会漏）。 */
     private static int hookMountMethod(XposedInterface xposed, ClassLoader cl,
-                                       String className, Class<?>[] params, String label) {
+                                       String className, Class<?>[] params,
+                                       String label, String purifyKey) {
         Class<?> clazz = load(cl, className);
         if (clazz == null) {
             return 0;
@@ -73,7 +78,7 @@ public final class FloatCleanHook {
         int n = 0;
         for (Method m : clazz.getDeclaredMethods()) {
             if (matches(m, null, params)) {
-                n += hookNull(xposed, m, label);
+                n += hookNull(xposed, m, label, purifyKey);
             }
         }
         if (n == 0) {
@@ -84,7 +89,7 @@ public final class FloatCleanHook {
 
     private static int hookNamedMethod(XposedInterface xposed, ClassLoader cl,
                                        String className, String methodName,
-                                       Class<?>[] params, String label) {
+                                       Class<?>[] params, String label, String purifyKey) {
         Class<?> clazz = load(cl, className);
         if (clazz == null) {
             return 0;
@@ -97,7 +102,7 @@ public final class FloatCleanHook {
             if (params != null && !matches(m, methodName, params)) {
                 continue;
             }
-            n += hookNull(xposed, m, label);
+            n += hookNull(xposed, m, label, purifyKey);
         }
         if (n == 0) {
             GcleanLog.d("净化: " + className + "#" + methodName + " 不存在（" + label + "）");
@@ -105,13 +110,13 @@ public final class FloatCleanHook {
         return n;
     }
 
-    private static int hookNull(XposedInterface xposed, Method method, String label) {
+    private static int hookNull(XposedInterface xposed, Method method, String label, String purifyKey) {
         try {
             xposed.hook(method)
-                    .setId("gclean.purify." + label)
+                    .setId("gclean.purify." + purifyKey)
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
-                        if (!HookPrefs.purify) {
+                        if (!HookPrefs.isOn(purifyKey)) {
                             return chain.proceed();
                         }
                         GcleanLog.i("净化: 屏蔽" + label);

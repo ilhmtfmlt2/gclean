@@ -30,19 +30,21 @@ import android.widget.Toast;
 
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import dev.gclean.module.CapabilityProbe;
 import dev.gclean.module.HookPrefs;
 import dev.gclean.module.R;
 
 /**
- * 设置页。
+ * 设置页：一级是分组卡片，点进去二级看该组的细粒度开关。
  *
- * <p>红果短剧和红果漫剧是两个 App，配置支持「共用一套」和「分开调」两种模式：
- * 打开「分应用配置」后，顶部可以在共用 / 红果 / 漫剧之间切换，各自写入
- * {@code <scope>.<key>}，注入进程按当前进程包名读对应那组。
+ * <p>哪些功能显示出来不是写死的——{@link CapabilityProbe} 扫宿主 APK 判断能力，
+ * 宿主把某个类删了，对应开关就自动隐藏，不会给用户一个按了没反应的东西。
  *
  * @author HarrySuta (GitHub: ilhmtfmlt2)
  */
@@ -50,15 +52,6 @@ public class SettingsActivity extends Activity {
 
     private static final String PKG_HONGGUO = "com.phoenix.read";
     private static final String PKG_KYLIN = "com.kylin.read";
-
-    /**
-     * 底栏 tab 的文案，同时也是配置里存的值。
-     * 红果和漫剧的底栏不完全一样，这里列两个 App 都可能出现的；
-     * 不存在的 tab 即使被写进 tabs_hidden 也不会有副作用。
-     */
-    private static final String[] TAB_LABELS = {
-            "首页", "剧场", "商城", "福利", "我的", "书架",
-    };
 
     private static final int BG = 0xFFF5F5F7;
     private static final int CARD = 0xFFFFFFFF;
@@ -69,6 +62,26 @@ public class SettingsActivity extends Activity {
     private static final int WARN = 0xFFC0392B;
     private static final int CHIP_OFF = 0xFFEFEFF2;
 
+    /** 分组定义：标题 + 细粒度项（key / 显示名 / 依赖能力）。 */
+    private static final String[][] GROUP_AD = {
+            {"ad.short_series_ad", "竖屏中插", CapabilityProbe.CAP_AD_GATE},
+            {"ad.landscape_short_series_ad", "横屏中插", CapabilityProbe.CAP_AD_GATE},
+            {"ad.landscape_short_series_pause_ad", "横屏插入", CapabilityProbe.CAP_AD_GATE},
+            {"ad.series_pause_ad", "竖屏暂停位", CapabilityProbe.CAP_AD_GATE},
+            {"ad.shortVideoAdEnable", "竖屏中插开关", CapabilityProbe.CAP_AD_CONFIG},
+            {"ad.landscapeInsertAdEnable", "横屏插入开关", CapabilityProbe.CAP_AD_CONFIG},
+            {"ad.enableMultiSeriesFlowAd", "连播插入开关", CapabilityProbe.CAP_AD_CONFIG},
+    };
+
+    private static final String[][] GROUP_PURIFY = {
+            {"purify.pendant", "金币挂件", CapabilityProbe.CAP_PURIFY_PENDANT},
+            {"purify.pendantTips", "一键领红包", CapabilityProbe.CAP_PURIFY_PENDANT_TIPS},
+            {"purify.mainFloat", "首页悬浮窗", CapabilityProbe.CAP_PURIFY_MAIN_FLOAT},
+            {"purify.continueBall", "继续看悬浮球", CapabilityProbe.CAP_PURIFY_CONTINUE_BALL},
+            {"purify.growth.m", "增长条 m", CapabilityProbe.CAP_PURIFY_GROWTH_M},
+            {"purify.growth.cash", "增长条 cash", CapabilityProbe.CAP_PURIFY_GROWTH_CASH},
+    };
+
     private final Map<String, Switch> mSwitches = new LinkedHashMap<>();
     private final Map<String, Switch> mTabSwitches = new LinkedHashMap<>();
     private TextView mStatus;
@@ -76,6 +89,7 @@ public class SettingsActivity extends Activity {
     private boolean mPolling;
     private boolean mRenderedSeparate;
     private String mRenderedScope = HookPrefs.SCOPE_SHARED;
+    private String mGroup;  // null = 一级页面
     private final Handler mHandler = new Handler(Looper.getMainLooper());
 
     @Override
@@ -90,10 +104,19 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // 每次 onResume 都起一条轮询链会叠加，加个门闩
         if (!mPolling) {
             mPolling = true;
             pollService(0);
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (mGroup != null) {
+            mGroup = null;
+            reload(false);
+        } else {
+            super.onBackPressed();
         }
     }
 
@@ -101,10 +124,6 @@ public class SettingsActivity extends Activity {
         boolean connected = SettingsStore.connected();
         updateStatus(connected);
         if (connected) {
-            // 首帧渲染时服务可能还没绑定，配置读不到就按「共用」画了；
-            // 连上之后如果实际状态不一致，重建一次，否则 chip 永远不出现。
-            // 比较用「生效值」（readSeparate && multiApp）而不是原始值，
-            // 否则只装一个 App 时残留的 separate=1 会让两边永远不一致、反复 reload。
             boolean effSeparate = SettingsStore.readSeparate() && installedTargets().size() >= 2;
             String scope = SettingsStore.scope();
             if (effSeparate != mRenderedSeparate || !scope.equals(mRenderedScope)) {
@@ -124,15 +143,14 @@ public class SettingsActivity extends Activity {
     }
 
     private void updateStatus(boolean connected) {
-        if (mStatus == null) {
-            return;
-        }
-        if (connected) {
-            mStatus.setText("已连接 " + SettingsStore.frameworkInfo());
-            mStatus.setTextColor(ACCENT);
-        } else {
-            mStatus.setText("未连接框架：请在 LSPosed/Vector 里启用并勾选目标应用");
-            mStatus.setTextColor(WARN);
+        if (mStatus != null) {
+            if (connected) {
+                mStatus.setText("已连接 " + SettingsStore.frameworkInfo());
+                mStatus.setTextColor(ACCENT);
+            } else {
+                mStatus.setText("未连接框架：请在 LSPosed/Vector 里启用并勾选目标应用");
+                mStatus.setTextColor(WARN);
+            }
         }
         for (Switch s : mSwitches.values()) {
             s.setEnabled(connected);
@@ -145,8 +163,6 @@ public class SettingsActivity extends Activity {
     private void bindValues() {
         Map<String, Boolean> values = SettingsStore.readSwitches();
         for (Map.Entry<String, Switch> e : mSwitches.entrySet()) {
-            // 「分应用配置」由 scopeCard 自己管，这里不能刷 —— 它不在 readSwitches 的键里，
-            // 取不到值会落到默认值，把开关强行设回去（之前那个"关不掉"的 bug）。
             if (HookPrefs.KEY_SEPARATE.equals(e.getKey())) {
                 continue;
             }
@@ -175,8 +191,7 @@ public class SettingsActivity extends Activity {
         String key = (String) button.getTag();
         if (HookPrefs.KEY_SEPARATE.equals(key)) {
             if (SettingsStore.writeSeparate(checked)) {
-                // 关掉就是共用；打开时不能停在"共用"，默认落到第一个已安装的包
-                java.util.List<String> installed = installedTargets();
+                List<String> installed = installedTargets();
                 SettingsStore.setScope(checked && !installed.isEmpty()
                         ? installed.get(0) : HookPrefs.SCOPE_SHARED);
                 reload(true);
@@ -187,8 +202,6 @@ public class SettingsActivity extends Activity {
             return;
         }
         if (HookPrefs.KEY_HIDE_ICON.equals(key)) {
-            // 图标是模块级的，固定写 shared.*（不随分应用 scope 变）
-            // 写失败就不能动图标，否则配置和实际状态对不上
             if (SettingsStore.writeGlobalSwitch(HookPrefs.KEY_HIDE_ICON, checked)) {
                 setLauncherVisible(!checked);
                 Toast.makeText(this, checked ? "图标已隐藏" : "图标已恢复", Toast.LENGTH_LONG).show();
@@ -198,11 +211,19 @@ public class SettingsActivity extends Activity {
             }
             return;
         }
+        if (HookPrefs.KEY_REFRESH.equals(key)) {
+            boolean ok = SettingsStore.writeSwitch(key, checked);
+            Toast.makeText(this, ok ? "已保存，重启应用后生效" : "保存失败", Toast.LENGTH_SHORT).show();
+            if (!ok) {
+                button.setChecked(!checked);
+            }
+            return;
+        }
         boolean ok = SettingsStore.writeSwitch(key, checked);
         if (ok) {
             Toast.makeText(this, "已保存，重启应用后生效", Toast.LENGTH_SHORT).show();
         } else {
-            button.setChecked(!checked); // 写不进去就把开关拨回去，别让人以为生效了
+            button.setChecked(!checked);
             Toast.makeText(this, "保存失败", Toast.LENGTH_SHORT).show();
         }
     };
@@ -216,7 +237,6 @@ public class SettingsActivity extends Activity {
             hidden.add(label);
         }
         if (SettingsStore.writeHiddenTabs(hidden)) {
-            // 底部 tab 在 Activity 创建时生成一次，改完必须重启
             Toast.makeText(this, label + (checked ? " 已恢复" : " 已隐藏") + "，重启应用后生效",
                     Toast.LENGTH_SHORT).show();
         } else {
@@ -237,105 +257,28 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** 圆角按钮。 */
-    private View actionButton(String label, int bg, View.OnClickListener onClick) {
-        TextView btn = text(label, 15, bg == ACCENT ? 0xFFFFFFFF : TITLE, true);
-        btn.setGravity(Gravity.CENTER);
-        btn.setPadding(0, dp(13), 0, dp(13));
-
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(bg);
-        d.setCornerRadius(dp(12));
-        btn.setBackground(d);
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(16);
-        btn.setLayoutParams(lp);
-        btn.setOnClickListener(onClick);
-        return btn;
+    private void reload(boolean keepScroll) {
+        if (!keepScroll) {
+            mScrollY = 0;
+        }
+        setContentView(build());
+        mPolling = true;
+        pollService(0);
     }
 
-    // 生效时机统一按「重启应用后生效」提示——不区分即时/重启，既省事也不误导（模块圈通用做法）。
-
-    /** 诊断文本：版本、框架、设备、目标应用、配置，用户可直接贴到 GitHub issue。 */
-    private String diagText() {
-        StringBuilder sb = new StringBuilder();
-        sb.append("=== 净果 Gclean 诊断 ===\n");
-        sb.append("时间: ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
-                java.util.Locale.US).format(new java.util.Date())).append('\n');
-        sb.append("模块: v1.0.0\n");
-        sb.append("框架: ").append(SettingsStore.frameworkInfo()).append('\n');
-        sb.append("设备: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
-                .append(" / Android ").append(Build.VERSION.RELEASE)
-                .append(" (").append(Build.VERSION.SDK_INT).append(")\n");
-        for (String pkg : installedTargets()) {
-            sb.append(pkg.equals(PKG_HONGGUO) ? "红果短剧" : "红果漫剧").append(": ")
-                    .append(appVersion(pkg)).append('\n');
-        }
-        sb.append('\n').append("配置:\n");
-        sb.append("scope=").append(SettingsStore.scope())
-                .append(" separate=").append(SettingsStore.readSeparate() ? 1 : 0).append('\n');
-        for (Map.Entry<String, Boolean> e : SettingsStore.readSwitches().entrySet()) {
-            sb.append(e.getKey()).append('=').append(e.getValue() ? 1 : 0).append(' ');
-        }
-        sb.append('\n').append("tabs_hidden=")
-                .append(String.join(",", SettingsStore.readHiddenTabs())).append('\n');
-        sb.append("\n抓日志: adb logcat -s Gclean\n");
-        return sb.toString();
-    }
-
-    /** 复制到剪贴板，并顺手存一份到下载目录，方便附件。 */
-    private void copyDiagnostics() {
-        String text = diagText();
-        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        if (cm != null) {
-            cm.setPrimaryClip(ClipData.newPlainText("gclean-diag", text));
-        }
-        String saved = saveDiagFile(text);
-        Toast.makeText(this, saved != null ? "已复制，另存到下载/" + saved : "已复制到剪贴板",
-                Toast.LENGTH_LONG).show();
-    }
-
-    /** @return 文件名，失败返回 null */
-    private String saveDiagFile(String text) {
-        String name = "gclean-diag-" + System.currentTimeMillis() + ".txt";
-        try {
-            ContentValues v = new ContentValues();
-            v.put(MediaStore.Downloads.DISPLAY_NAME, name);
-            v.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
-            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-            if (uri == null) {
-                return null;
-            }
-            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
-                if (os != null) {
-                    os.write(text.getBytes(StandardCharsets.UTF_8));
-                }
-            }
-            return name;
-        } catch (Throwable t) {
-            return null;
-        }
-    }
+    // ---------- 页面构建 ----------
 
     private ScrollView build() {
         mSwitches.clear();
         mTabSwitches.clear();
 
-        // 先看设备上到底装了哪些目标 App，后面所有渲染都基于它
-        java.util.List<String> installed = installedTargets();
+        List<String> installed = installedTargets();
         boolean multiApp = installed.size() >= 2;
         boolean highRefresh = supportsHighRefresh();
 
-        // 只装一个 App 时，配置里残留的 separate=1 是无效状态，就地清掉，
-        // 否则 pollService 会看到「配置 true / 渲染 false」不一致而反复 reload
         if (!multiApp && SettingsStore.readSeparate()) {
             SettingsStore.writeSeparate(false);
         }
-
-        // 分应用模式下不允许停在「共用」；关掉分应用则一定是共用；
-        // scope 还得指向一个真实存在的包（卸载后残留的要纠正）
         boolean separate = SettingsStore.readSeparate() && multiApp;
         if (!separate) {
             SettingsStore.setScope(HookPrefs.SCOPE_SHARED);
@@ -348,76 +291,55 @@ public class SettingsActivity extends Activity {
         scroll.setBackgroundColor(BG);
         scroll.setFillViewport(true);
         scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> mScrollY = y);
-        scroll.post(() -> scroll.scrollTo(0, mScrollY));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(24) + statusBarHeight(), dp(18), dp(28));
+        root.setPadding(dp(18), dp(16) + statusBarHeight(), dp(18), dp(28));
         scroll.addView(root);
 
-        root.addView(header());
+        if (mGroup == null) {
+            buildHome(root, installed, multiApp, highRefresh);
+        } else {
+            buildGroup(root);
+        }
 
+        scroll.post(() -> scroll.scrollTo(0, mScrollY));
+        mRenderedSeparate = separate;
+        mRenderedScope = SettingsStore.scope();
+        return scroll;
+    }
+
+    /** 一级页面：分组卡片。 */
+    private void buildHome(LinearLayout root, List<String> installed,
+                           boolean multiApp, boolean highRefresh) {
         mStatus = text("正在连接框架…", 12, SUB, false);
-        mStatus.setPadding(0, dp(12), 0, 0);
+        mStatus.setPadding(0, dp(8), 0, dp(12));
         root.addView(mStatus);
 
         if (installed.isEmpty()) {
             LinearLayout none = card("目标应用");
-            TextView tip = text("设备上没装红果短剧或红果漫剧，下面的开关暂时无效",
-                    13, WARN, false);
+            TextView tip = text("设备上没装红果短剧或红果漫剧，下面的开关暂时无效", 13, WARN, false);
             tip.setPadding(0, dp(8), 0, dp(8));
             none.addView(tip);
             root.addView(none);
-            mRenderedSeparate = separate;
-            mRenderedScope = SettingsStore.scope();
-            return scroll;
+            return;
         }
 
         root.addView(scopeCard(multiApp, installed));
 
-        // 开关状态在构造时就用真实值，避免「默认值 → bindValues 纠正」那一瞬间的闪烁
-        Map<String, Boolean> values = SettingsStore.readSwitches();
-        Set<String> hidden = SettingsStore.readHiddenTabs();
-        boolean enabled = SettingsStore.connected();
+        // 分组卡片（点进去看细项）
+        root.addView(groupCard("广告拦截", "中插、暂停位、配置开关", "ad"));
+        root.addView(groupCard("界面净化", "红包、挂件、悬浮球、增长条", "purify"));
+        root.addView(groupCard("底部导航", "逐个控制显隐", "tabs"));
 
-        // 广告拦截
-        LinearLayout ads = card("广告拦截");
-        ads.addView(switchRow("中插广告", "竖屏 / 横屏 / 连播插入",
-                HookPrefs.KEY_MIDROLL, values, enabled));
-        ads.addView(divider());
-        ads.addView(switchRow("暂停位广告", "暂停时压在画面上的广告",
-                HookPrefs.KEY_PAUSE, values, enabled));
-        root.addView(ads);
-
-        // 显示（60Hz 屏上这个开关没意义，不显示）
         if (highRefresh) {
             LinearLayout display = card("显示");
-            display.addView(switchRow("强制高刷", "解除宿主对刷新率的锁定，跟随屏幕峰值",
-                    HookPrefs.KEY_REFRESH, values, enabled));
+            display.addView(switchRow("强制高刷", "解除宿主对刷新率的锁定",
+                    HookPrefs.KEY_REFRESH, SettingsStore.readRefresh()));
             root.addView(display);
         }
 
-        // 界面
-        LinearLayout ui = card("界面");
-        ui.addView(switchRow("界面净化", "红包、金币挂件、继续看悬浮球、增长条",
-                HookPrefs.KEY_PURIFY, values, enabled));
-        // 隐藏图标是模块级设置，跟目标 App 无关，所以不管分不分应用都显示
-        ui.addView(divider());
-        ui.addView(switchRow("隐藏桌面图标", "隐藏后从 LSPosed/Vector 的模块列表仍可打开",
-                HookPrefs.KEY_HIDE_ICON, values, enabled));
-        root.addView(ui);
-
-        // 底部导航
-        LinearLayout tabs = card("底部导航");
-        for (int i = 0; i < TAB_LABELS.length; i++) {
-            if (i > 0) {
-                tabs.addView(divider());
-            }
-            tabs.addView(tabRow(TAB_LABELS[i], !hidden.contains(TAB_LABELS[i]), enabled));
-        }
-        root.addView(tabs);
-
-        // 目标应用：只列装了的，没装的不占位置（chips 同理）
+        // 目标应用
         LinearLayout apps = card("目标应用");
         boolean first = true;
         for (String pkg : installed) {
@@ -425,8 +347,7 @@ public class SettingsActivity extends Activity {
                 apps.addView(divider());
             }
             first = false;
-            apps.addView(infoRow(pkg.equals(PKG_HONGGUO) ? "红果短剧" : "红果漫剧",
-                    appVersion(pkg)));
+            apps.addView(infoRow(pkg.equals(PKG_HONGGUO) ? "红果短剧" : "红果漫剧", appVersion(pkg)));
         }
         root.addView(apps);
 
@@ -439,52 +360,127 @@ public class SettingsActivity extends Activity {
         about.addView(infoRow("GitHub", "github.com/ilhmtfmlt2"));
         root.addView(about);
 
-        root.addView(actionButton("复制诊断信息", LINE, v -> copyDiagnostics()));
+        // 隐藏图标（模块级，常驻）
+        LinearLayout hide = card("模块");
+        hide.addView(switchRow("隐藏桌面图标", "隐藏后从 LSPosed/Vector 的模块列表仍可打开",
+                HookPrefs.KEY_HIDE_ICON, SettingsStore.readHideIcon()));
+        root.addView(hide);
+
+        root.addView(actionButton("复制诊断信息", v -> copyDiagnostics()));
 
         TextView tip = text("改动后需重启应用生效。出问题可复制诊断信息贴到 GitHub issue",
                 11, SUB, false);
         tip.setPadding(0, dp(12), 0, 0);
         root.addView(tip);
-
-        // 存「生效值」，与 pollService 的比较口径一致（见那里的注释）
-        mRenderedSeparate = separate;
-        mRenderedScope = SettingsStore.scope();
-        return scroll;
     }
 
-    private LinearLayout header() {
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
+    /** 二级页面：某组的细粒度开关。 */
+    private void buildGroup(LinearLayout root) {
+        // 返回条
+        LinearLayout back = new LinearLayout(this);
+        back.setOrientation(LinearLayout.HORIZONTAL);
+        back.setGravity(Gravity.CENTER_VERTICAL);
+        back.setPadding(0, dp(4), 0, dp(12));
+        TextView backBtn = text("← 返回", 15, ACCENT, true);
+        backBtn.setOnClickListener(v -> {
+            mGroup = null;
+            reload(false);
+        });
+        back.addView(backBtn);
+        root.addView(back);
 
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(R.mipmap.ic_launcher);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(52), dp(52));
-        ilp.rightMargin = dp(14);
-        icon.setLayoutParams(ilp);
-        head.addView(icon);
+        Map<String, Boolean> caps = CapabilityProbe.probe(this, activeTargetPkg());
+        Map<String, Boolean> values = SettingsStore.readSwitches();
+        boolean enabled = SettingsStore.connected();
+
+        if ("ad".equals(mGroup)) {
+            root.addView(text("广告拦截", 20, TITLE, true));
+            LinearLayout box = card("按需开关，不支持的项已隐藏");
+            addGroupItems(box, GROUP_AD, caps, values, enabled);
+            root.addView(box);
+        } else if ("purify".equals(mGroup)) {
+            root.addView(text("界面净化", 20, TITLE, true));
+            LinearLayout box = card("红包、挂件、悬浮球、增长条");
+            addGroupItems(box, GROUP_PURIFY, caps, values, enabled);
+            root.addView(box);
+        } else if ("tabs".equals(mGroup)) {
+            root.addView(text("底部导航", 20, TITLE, true));
+            LinearLayout box = card("关闭的 tab 不再出现在底栏");
+            Set<String> hidden = SettingsStore.readHiddenTabs();
+            String[] labels = {"首页", "剧场", "商城", "福利", "我的", "书架"};
+            for (int i = 0; i < labels.length; i++) {
+                if (i > 0) {
+                    box.addView(divider());
+                }
+                box.addView(tabRow(labels[i], !hidden.contains(labels[i]), enabled));
+            }
+            root.addView(box);
+        }
+    }
+
+    private void addGroupItems(LinearLayout box, String[][] items,
+                               Map<String, Boolean> caps, Map<String, Boolean> values,
+                               boolean enabled) {
+        boolean first = true;
+        int shown = 0;
+        for (String[] item : items) {
+            String key = item[0], label = item[1], capKey = item[2];
+            // 能力探测：不支持的项直接不显示
+            if (!Boolean.TRUE.equals(caps.get(capKey))) {
+                continue;
+            }
+            if (!first) {
+                box.addView(divider());
+            }
+            first = false;
+            shown++;
+            Boolean v = values.get(key);
+            box.addView(switchRow(label, key, v == null || v, enabled));
+        }
+        if (shown == 0) {
+            TextView tip = text("当前版本不支持此功能", 13, SUB, false);
+            tip.setPadding(0, dp(10), 0, dp(10));
+            box.addView(tip);
+        }
+    }
+
+    /** 分组卡片（一级页面用）。 */
+    private LinearLayout groupCard(String title, String desc, String groupId) {
+        LinearLayout box = card(title);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(11), 0, dp(11));
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(text("净果 v1.0.0", 21, TITLE, true));
-        texts.addView(text("HarrySuta · github.com/ilhmtfmlt2", 12, SUB, false));
-        head.addView(texts);
-        return head;
+        texts.setLayoutParams(new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        texts.addView(text(title, 15, TITLE, false));
+        TextView d = text(desc, 12, SUB, false);
+        d.setPadding(0, dp(3), 0, 0);
+        texts.addView(d);
+        row.addView(texts);
+        row.addView(text("›", 18, SUB, false));
+
+        row.setOnClickListener(v -> {
+            mGroup = groupId;
+            reload(false);
+        });
+        box.addView(row);
+        return box;
     }
 
-    /** 配置范围：关=共用一套；开=每个 App 各一套。只装一个 App 时不显示这个开关。 */
-    private LinearLayout scopeCard(boolean multiApp, java.util.List<String> installed) {
+    /** 配置范围卡片。 */
+    private LinearLayout scopeCard(boolean multiApp, List<String> installed) {
         LinearLayout box = card("配置范围");
 
         if (!multiApp) {
-            TextView tip = text("当前只装了一个目标应用，配置直接对它生效",
-                    13, SUB, false);
+            TextView tip = text("当前只装了一个目标应用，配置直接对它生效", 13, SUB, false);
             tip.setPadding(0, dp(8), 0, dp(8));
             box.addView(tip);
             return box;
         }
-
-        boolean separate = SettingsStore.readSeparate();
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -496,48 +492,32 @@ public class SettingsActivity extends Activity {
         texts.setLayoutParams(new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         texts.addView(text("分应用配置", 15, TITLE, false));
-        TextView desc = text(separate
+        TextView desc = text(SettingsStore.readSeparate()
                 ? "下面所有开关只作用于选中的那个 App"
-                : "两个 App 共用同一套配置，改动同时生效", 12, SUB, false);
+                : "两个 App 共用同一套配置", 12, SUB, false);
         desc.setPadding(0, dp(3), 0, 0);
         texts.addView(desc);
         row.addView(texts);
 
         Switch sw = new Switch(this);
         sw.setTag(HookPrefs.KEY_SEPARATE);
-        sw.setChecked(separate);
+        sw.setChecked(SettingsStore.readSeparate());
         sw.setOnCheckedChangeListener(mListener);
         row.addView(sw);
         mSwitches.put(HookPrefs.KEY_SEPARATE, sw);
         box.addView(row);
 
-        if (separate) {
+        if (SettingsStore.readSeparate()) {
             box.addView(divider());
             LinearLayout chips = new LinearLayout(this);
             chips.setOrientation(LinearLayout.HORIZONTAL);
             chips.setPadding(0, dp(12), 0, dp(12));
-            // 只列装了的，卸载的 App 不该出现在这里
             for (String pkg : installed) {
                 addChip(chips, pkg, pkg.equals(PKG_HONGGUO) ? "红果短剧" : "红果漫剧");
             }
             box.addView(chips);
         }
         return box;
-    }
-
-    /**
-     * 重建页面。
-     *
-     * @param keepScroll true 保持滚动位置（刷新开关用），false 回到顶部（切配置范围用，
-     *                   否则会停在下方看不到上面的变化）
-     */
-    private void reload(boolean keepScroll) {
-        if (!keepScroll) {
-            mScrollY = 0;
-        }
-        setContentView(build());
-        mPolling = true;
-        pollService(0);
     }
 
     private void addChip(LinearLayout parent, String scope, String label) {
@@ -555,7 +535,6 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = dp(8);
         chip.setLayoutParams(lp);
-
         chip.setOnClickListener(v -> {
             SettingsStore.setScope(scope);
             reload(false);
@@ -563,8 +542,30 @@ public class SettingsActivity extends Activity {
         parent.addView(chip);
     }
 
-    private LinearLayout switchRow(String title, String desc, String key,
-                                   Map<String, Boolean> values, boolean enabled) {
+    // ---------- 控件 ----------
+
+    private LinearLayout switchRow(String title, String key, boolean value, boolean enabled) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(11), 0, dp(11));
+
+        TextView t = text(title, 15, TITLE, false);
+        t.setLayoutParams(new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(t);
+
+        Switch sw = new Switch(this);
+        sw.setTag(key);
+        sw.setChecked(value);
+        sw.setEnabled(enabled);
+        sw.setOnCheckedChangeListener(mListener);
+        row.addView(sw);
+        mSwitches.put(key, sw);
+        return row;
+    }
+
+    private LinearLayout switchRow(String title, String desc, String key, boolean value) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -582,11 +583,10 @@ public class SettingsActivity extends Activity {
         }
         row.addView(texts);
 
-        Boolean v = values.get(key);
         Switch sw = new Switch(this);
         sw.setTag(key);
-        sw.setChecked(v == null || v);
-        sw.setEnabled(enabled);
+        sw.setChecked(value);
+        sw.setEnabled(SettingsStore.connected());
         sw.setOnCheckedChangeListener(mListener);
         row.addView(sw);
         mSwitches.put(key, sw);
@@ -655,6 +655,24 @@ public class SettingsActivity extends Activity {
         return box;
     }
 
+    private View actionButton(String label, View.OnClickListener onClick) {
+        TextView btn = text(label, 15, TITLE, true);
+        btn.setGravity(Gravity.CENTER);
+        btn.setPadding(0, dp(13), 0, dp(13));
+
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(LINE);
+        d.setCornerRadius(dp(12));
+        btn.setBackground(d);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(16);
+        btn.setLayoutParams(lp);
+        btn.setOnClickListener(onClick);
+        return btn;
+    }
+
     private TextView text(String s, int sp, int color, boolean bold) {
         TextView tv = new TextView(this);
         tv.setText(s);
@@ -666,16 +684,13 @@ public class SettingsActivity extends Activity {
         return tv;
     }
 
-    private String appVersion(String pkg) {
-        try {
-            PackageInfo info = getPackageManager().getPackageInfo(pkg, 0);
-            return info.versionName + " (" + info.getLongVersionCode() + ")";
-        } catch (Throwable t) {
-            return "未安装";
-        }
+    // ---------- 工具 ----------
+
+    private String activeTargetPkg() {
+        String scope = SettingsStore.scope();
+        return HookPrefs.SCOPE_SHARED.equals(scope) ? PKG_HONGGUO : scope;
     }
 
-    /** 目标 App 是否真的装在设备上。 */
     private boolean isInstalled(String pkg) {
         try {
             getPackageManager().getPackageInfo(pkg, 0);
@@ -685,9 +700,8 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** 实际装了的目标应用（顺序固定：红果在前）。 */
-    private java.util.List<String> installedTargets() {
-        java.util.List<String> list = new java.util.ArrayList<>();
+    private List<String> installedTargets() {
+        List<String> list = new ArrayList<>();
         if (isInstalled(PKG_HONGGUO)) {
             list.add(PKG_HONGGUO);
         }
@@ -697,7 +711,6 @@ public class SettingsActivity extends Activity {
         return list;
     }
 
-    /** 屏幕是否真的支持高刷。60Hz 设备上「强制高刷」没有意义，就不该显示。 */
     private boolean supportsHighRefresh() {
         try {
             Display d = getWindowManager().getDefaultDisplay();
@@ -707,7 +720,79 @@ public class SettingsActivity extends Activity {
             }
             return max > 60.5f;
         } catch (Throwable t) {
-            return true; // 取不到就显示，别误隐藏
+            return true;
+        }
+    }
+
+    private String appVersion(String pkg) {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(pkg, 0);
+            return info.versionName + " (" + info.getLongVersionCode() + ")";
+        } catch (Throwable t) {
+            return "未安装";
+        }
+    }
+
+    private void copyDiagnostics() {
+        String text = diagText();
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("gclean-diag", text));
+        }
+        String saved = saveDiagFile(text);
+        Toast.makeText(this, saved != null ? "已复制，另存到下载/" + saved : "已复制到剪贴板",
+                Toast.LENGTH_LONG).show();
+    }
+
+    private String diagText() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("=== 净果 Gclean 诊断 ===\n");
+        sb.append("时间: ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
+                java.util.Locale.US).format(new java.util.Date())).append('\n');
+        sb.append("模块: v1.0.0\n");
+        sb.append("框架: ").append(SettingsStore.frameworkInfo()).append('\n');
+        sb.append("设备: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
+                .append(" / Android ").append(Build.VERSION.RELEASE)
+                .append(" (").append(Build.VERSION.SDK_INT).append(")\n");
+        for (String pkg : installedTargets()) {
+            sb.append(pkg.equals(PKG_HONGGUO) ? "红果短剧" : "红果漫剧").append(": ")
+                    .append(appVersion(pkg)).append('\n');
+        }
+        Map<String, Boolean> caps = CapabilityProbe.probe(this, activeTargetPkg());
+        sb.append("\n能力探测:\n");
+        for (Map.Entry<String, Boolean> e : caps.entrySet()) {
+            sb.append("  ").append(e.getKey()).append('=').append(e.getValue() ? 1 : 0).append('\n');
+        }
+        sb.append("\n配置:\n");
+        sb.append("scope=").append(SettingsStore.scope())
+                .append(" separate=").append(SettingsStore.readSeparate() ? 1 : 0).append('\n');
+        for (Map.Entry<String, Boolean> e : SettingsStore.readSwitches().entrySet()) {
+            sb.append(e.getKey()).append('=').append(e.getValue() ? 1 : 0).append(' ');
+        }
+        sb.append('\n').append("tabs_hidden=")
+                .append(String.join(",", SettingsStore.readHiddenTabs())).append('\n');
+        sb.append("\n抓日志: adb logcat -s Gclean\n");
+        return sb.toString();
+    }
+
+    private String saveDiagFile(String text) {
+        String name = "gclean-diag-" + System.currentTimeMillis() + ".txt";
+        try {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+            v.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
+            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (uri == null) {
+                return null;
+            }
+            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                if (os != null) {
+                    os.write(text.getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            return name;
+        } catch (Throwable t) {
+            return null;
         }
     }
 

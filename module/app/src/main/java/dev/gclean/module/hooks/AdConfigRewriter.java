@@ -125,7 +125,8 @@ public final class AdConfigRewriter {
                 String name = field.getName();
                 try {
                     if (isTargetBoolean(name)) {
-                        if (HookPrefs.midroll && flipBoolean(obj, field)) {
+                        // 细粒度：每个字段一个开关，key 为 ad.<字段名>
+                        if (HookPrefs.isOn("ad." + name) && flipBoolean(obj, field)) {
                             hits++;
                             logOnce(obj.getClass(), name);
                         }

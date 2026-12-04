@@ -20,11 +20,11 @@ import io.github.libxposed.service.XposedServiceHelper;
  * 模块 App 侧的远程配置读写。
  *
  * <p>文件是 key=value 纯文本，注入进程与 App 共用同一份（libxposed 的 Remote File）。
- * 键名格式 {@code <scope>.<key>}，scope 为 {@code shared} 或目标包名；
- * 布尔项用 1/0，{@code tabs_hidden} 是逗号分隔的 tab 文案。
+ * 键名格式 {@code <scope>.<key>}，scope 为 {@code shared} 或目标包名。
  *
- * <p>读写都遵循同一套回落顺序（当前 scope → shared → 无前缀旧键），
- * 保证切到"分应用配置"时不会把共用配置凭空丢掉。
+ * <p>细粒度开关的 key 不带 scope（如 {@code ad.short_series_ad}），由
+ * {@link HookPrefs#SWITCH_KEYS} 统一定义；读写都遵循同一套回落顺序
+ * （当前 scope → shared → 无前缀旧键）。
  *
  * @author HarrySuta (GitHub: ilhmtfmlt2)
  */
@@ -95,22 +95,15 @@ public final class SettingsStore {
         return writeRaw(raw);
     }
 
+    /** 读全部细粒度开关（缺失默认开）。 */
     public static Map<String, Boolean> readSwitches() {
-        Map<String, Boolean> map = new LinkedHashMap<>();
-        map.put(HookPrefs.KEY_MIDROLL, true);
-        map.put(HookPrefs.KEY_PAUSE, true);
-        map.put(HookPrefs.KEY_REFRESH, true);
-        map.put(HookPrefs.KEY_PURIFY, true);
-        map.put(HookPrefs.KEY_HIDE_ICON, false);
-
         Map<String, String> raw = readRaw();
-        for (Map.Entry<String, Boolean> e : map.entrySet()) {
-            String v = value(raw, e.getKey());
-            if (v != null) {
-                e.setValue("1".equals(v));
-            }
+        Map<String, Boolean> out = new LinkedHashMap<>();
+        for (String key : HookPrefs.SWITCH_KEYS) {
+            String v = value(raw, key);
+            out.put(key, v == null || "1".equals(v));
         }
-        return map;
+        return out;
     }
 
     public static boolean writeSwitch(String key, boolean value) {
@@ -125,6 +118,16 @@ public final class SettingsStore {
         Map<String, String> raw = readRaw();
         raw.put(HookPrefs.SCOPE_SHARED + "." + key, value ? "1" : "0");
         return writeRaw(raw);
+    }
+
+    public static boolean readRefresh() {
+        String v = value(readRaw(), HookPrefs.KEY_REFRESH);
+        return v == null || "1".equals(v);
+    }
+
+    public static boolean readHideIcon() {
+        String v = value(readRaw(), HookPrefs.KEY_HIDE_ICON);
+        return v != null && "1".equals(v);
     }
 
     public static Set<String> readHiddenTabs() {
