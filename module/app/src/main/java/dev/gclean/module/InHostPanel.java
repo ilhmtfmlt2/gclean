@@ -124,14 +124,14 @@ public final class InHostPanel {
         title.setTextSize(21);
         title.setTextColor(p.text);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(dp(a, 20), dp(a, 20), dp(a, 20), dp(a, 4));
+        title.setPadding(dp(a, 20), dp(a, 24), dp(a, 20), dp(a, 6));
         root.addView(title);
 
         TextView sub = new TextView(a);
         sub.setText("改动后重启应用生效");
         sub.setTextSize(12);
         sub.setTextColor(p.textSecondary);
-        sub.setPadding(dp(a, 20), 0, dp(a, 20), dp(a, 16));
+        sub.setPadding(dp(a, 20), 0, dp(a, 20), dp(a, 20));
         root.addView(sub);
 
         ScrollView sv = new ScrollView(a);
@@ -161,8 +161,8 @@ public final class InHostPanel {
         done.setTextColor(p.text);
         done.setTypeface(Typeface.DEFAULT_BOLD);
         done.setGravity(Gravity.CENTER);
-        done.setPadding(0, dp(a, 13), 0, dp(a, 13));
-        done.setBackground(round(p.accentSoft, dp(a, 14)));
+        done.setPadding(0, dp(a, 15), 0, dp(a, 15));
+        done.setBackground(round(p.accentSoft, dp(a, 16)));
         done.setOnClickListener(v -> dialog.dismiss());
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -178,10 +178,10 @@ public final class InHostPanel {
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(a, 16), dp(a, 16), dp(a, 16), dp(a, 16));
-        card.setBackground(round(p.surface, dp(a, 14)));
+        card.setBackground(round(p.surface, dp(a, 16)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(a, 10);
+        lp.bottomMargin = dp(a, 12);
         card.setLayoutParams(lp);
 
         LinearLayout texts = new LinearLayout(a);
@@ -266,7 +266,7 @@ public final class InHostPanel {
         list.setPadding(dp(a, 16), dp(a, 4), dp(a, 16), dp(a, 16));
         sv.addView(list);
         sv.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 400)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 480)));
         root.addView(sv);
 
         Map<String, String> conf = HostConfig.readAll(a);
@@ -446,7 +446,7 @@ public final class InHostPanel {
             d.setText(desc);
             d.setTextSize(11);
             d.setTextColor(p.textSecondary);
-            d.setPadding(0, dp(a, 3), dp(a, 8), 0);
+            d.setPadding(0, dp(a, 4), dp(a, 8), 0);
             texts.addView(d);
         }
         row.addView(texts);
@@ -469,11 +469,14 @@ public final class InHostPanel {
         return t;
     }
 
+    /** 行间分隔线：左右内缩到和卡片文字对齐，颜色稍深一点才看得见。 */
     private static View divider(Activity a, Palette p) {
         View v = new View(a);
         v.setBackgroundColor(p.divider);
-        v.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(a, 1))));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(a, 1)));
+        lp.setMargins(dp(a, 16), dp(a, 2), dp(a, 16), dp(a, 2));
+        v.setLayoutParams(lp);
         return v;
     }
 
