@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -59,24 +60,24 @@ public final class CapabilityProbe {
     /**
      * 探测目标包的能力。
      *
-     * <p>结果只在进程存活期缓存；换包/换版本会重新探。
+     * <p>**按包分别缓存**——红果和漫剧的类不一定一样，只缓存一个会让另一个的探测结果串味。
      */
     public static synchronized Map<String, Boolean> probe(Context ctx, String pkg) {
-        if (pkg.equals(sCachedPkg) && sCache != null) {
-            return sCache;
+        Map<String, Boolean> hit = sCache.get(pkg);
+        if (hit != null) {
+            return hit;
         }
         Map<String, Boolean> caps = new LinkedHashMap<>();
         boolean[] found = scanApk(ctx, pkg);
         for (int i = 0; i < CAP_ANCHORS.length; i++) {
             caps.put(CAP_ANCHORS[i][0], found[i]);
         }
-        sCachedPkg = pkg;
-        sCache = Collections.unmodifiableMap(caps);
-        return sCache;
+        Map<String, Boolean> out = Collections.unmodifiableMap(caps);
+        sCache.put(pkg, out);
+        return out;
     }
 
-    private static volatile String sCachedPkg;
-    private static volatile Map<String, Boolean> sCache;
+    private static final Map<String, Map<String, Boolean>> sCache = new ConcurrentHashMap<>();
 
     /** 扫一遍 dex，返回每个锚点类是否被找到。 */
     private static boolean[] scanApk(Context ctx, String pkg) {

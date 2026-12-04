@@ -389,7 +389,7 @@ public class SettingsActivity extends Activity {
         back.addView(backBtn);
         root.addView(back);
 
-        Map<String, Boolean> caps = CapabilityProbe.probe(this, activeTargetPkg());
+        Map<String, Boolean> caps = capsForCurrentScope();
         Map<String, Boolean> values = SettingsStore.readSwitches();
         boolean enabled = SettingsStore.connected();
 
@@ -418,6 +418,49 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    /**
+     * 当前 scope 下的能力表。
+     *
+     * <p>共用模式要探测**两个包取并集**——红果和漫剧的类不一定一样，
+     * 只看一个会漏掉另一个才有的功能；分应用模式只看当前那个包。
+     */
+    private Map<String, Boolean> capsForCurrentScope() {
+        if (HookPrefs.SCOPE_SHARED.equals(SettingsStore.scope())) {
+            Map<String, Boolean> h = CapabilityProbe.probe(this, PKG_HONGGUO);
+            Map<String, Boolean> k = CapabilityProbe.probe(this, PKG_KYLIN);
+            Map<String, Boolean> union = new LinkedHashMap<>();
+            for (Map.Entry<String, Boolean> e : h.entrySet()) {
+                Boolean kv = k.get(e.getKey());
+                union.put(e.getKey(), e.getValue() || Boolean.TRUE.equals(kv));
+            }
+            return union;
+        }
+        return CapabilityProbe.probe(this, SettingsStore.scope());
+    }
+
+    /**
+     * 共用模式下标注该项只对哪个 App 生效。
+     *
+     * <p>只在**两个 App 都装了**时才标——只装一个时标"仅短剧"毫无意义，反而吵。
+     */
+    private String capAnnotation(String capKey) {
+        if (!HookPrefs.SCOPE_SHARED.equals(SettingsStore.scope())) {
+            return "";
+        }
+        if (!isInstalled(PKG_HONGGUO) || !isInstalled(PKG_KYLIN)) {
+            return "";
+        }
+        boolean inH = Boolean.TRUE.equals(CapabilityProbe.probe(this, PKG_HONGGUO).get(capKey));
+        boolean inK = Boolean.TRUE.equals(CapabilityProbe.probe(this, PKG_KYLIN).get(capKey));
+        if (inH && !inK) {
+            return "（仅短剧）";
+        }
+        if (!inH && inK) {
+            return "（仅漫剧）";
+        }
+        return "";
+    }
+
     private void addGroupItems(LinearLayout box, String[][] items,
                                Map<String, Boolean> caps, Map<String, Boolean> values,
                                boolean enabled) {
@@ -435,13 +478,46 @@ public class SettingsActivity extends Activity {
             first = false;
             shown++;
             Boolean v = values.get(key);
-            box.addView(switchRow(label, key, v == null || v, enabled));
+            box.addView(switchRow(label + capAnnotation(capKey), key, v == null || v, enabled));
         }
         if (shown == 0) {
             TextView tip = text("当前版本不支持此功能", 13, SUB, false);
             tip.setPadding(0, dp(10), 0, dp(10));
             box.addView(tip);
+            return;
         }
+        // 全选 / 全不选
+        box.addView(divider());
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(10), 0, dp(4));
+        TextView allOn = text("全选", 14, ACCENT, true);
+        allOn.setOnClickListener(v -> setGroup(items, caps, true));
+        row.addView(allOn);
+        TextView spacer = text("　", 14, TITLE, false);
+        row.addView(spacer);
+        TextView allOff = text("全不选", 14, WARN, true);
+        allOff.setOnClickListener(v -> setGroup(items, caps, false));
+        row.addView(allOff);
+        box.addView(row);
+    }
+
+    /** 批量开关该组里所有"支持"的项。 */
+    private void setGroup(String[][] items, Map<String, Boolean> caps, boolean on) {
+        int n = 0;
+        for (String[] item : items) {
+            String key = item[0], capKey = item[2];
+            if (!Boolean.TRUE.equals(caps.get(capKey))) {
+                continue;
+            }
+            if (SettingsStore.writeSwitch(key, on)) {
+                n++;
+            }
+        }
+        reload(true);
+        Toast.makeText(this, (on ? "已全选 " : "已全不选 ") + n + " 项，重启应用后生效",
+                Toast.LENGTH_SHORT).show();
     }
 
     /** 分组卡片（一级页面用）。 */
@@ -758,10 +834,13 @@ public class SettingsActivity extends Activity {
             sb.append(pkg.equals(PKG_HONGGUO) ? "红果短剧" : "红果漫剧").append(": ")
                     .append(appVersion(pkg)).append('\n');
         }
-        Map<String, Boolean> caps = CapabilityProbe.probe(this, activeTargetPkg());
-        sb.append("\n能力探测:\n");
-        for (Map.Entry<String, Boolean> e : caps.entrySet()) {
-            sb.append("  ").append(e.getKey()).append('=').append(e.getValue() ? 1 : 0).append('\n');
+        sb.append("\n能力探测（两个包分别探测，共用模式取并集）:\n");
+        for (String[] entry : new String[][]{{PKG_HONGGUO, "短剧"}, {PKG_KYLIN, "漫剧"}}) {
+            sb.append("  [").append(entry[1]).append("]\n");
+            Map<String, Boolean> caps = CapabilityProbe.probe(this, entry[0]);
+            for (Map.Entry<String, Boolean> e : caps.entrySet()) {
+                sb.append("    ").append(e.getKey()).append('=').append(e.getValue() ? 1 : 0).append('\n');
+            }
         }
         sb.append("\n配置:\n");
         sb.append("scope=").append(SettingsStore.scope())
