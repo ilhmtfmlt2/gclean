@@ -117,6 +117,16 @@ public final class SettingsStore {
         return put(key, value ? "1" : "0");
     }
 
+    /**
+     * 写全局项（不随 scope 变），如「隐藏桌面图标」——图标是模块级的，
+     * 不存在"红果的图标"和"漫剧的图标"之分，所以固定写 {@code shared.*}。
+     */
+    public static boolean writeGlobalSwitch(String key, boolean value) {
+        Map<String, String> raw = readRaw();
+        raw.put(HookPrefs.SCOPE_SHARED + "." + key, value ? "1" : "0");
+        return writeRaw(raw);
+    }
+
     public static Set<String> readHiddenTabs() {
         Set<String> set = new LinkedHashSet<>();
         String v = value(readRaw(), HookPrefs.KEY_TABS_HIDDEN);

@@ -18,7 +18,10 @@ import io.github.libxposed.api.XposedInterface;
  * 或者让挂载方法直接返回 null。
  *
  * <p>类名与签名在红果 7.4.7.32 上逐个核对过；找不到就跳过并打日志，不影响其它功能。
- * 每个 hook 内部都判断 {@link HookPrefs#purify}，开关改了立即生效。
+ * 每个 hook 内部都判断 {@link HookPrefs#purify}。
+ *
+ * <p>生效时机：这些 hook 只在挂件**创建/显示**时跑一次，改开关后已经显示的挂件不会回炉，
+ * 所以要重启应用才完全生效（UI 文案也是这么写的）。
  *
  * @author HarrySuta (GitHub: ilhmtfmlt2)
  */

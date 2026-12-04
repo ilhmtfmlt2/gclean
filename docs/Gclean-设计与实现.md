@@ -599,7 +599,38 @@ UI 全部改为「已保存，重启红果后生效」，页面底部加一句�
   （下拉刷新/重启）；但兜底层会立即放行，用户感知是即时的。
 - 混淆类名随版本变：接口实现类靠 dex 反查兜底，挂件/tab 靠方法签名兜底，都做了"找不到就跳过"。
 
-### 12.7 开源
+### 12.7 第八轮：全量审计（2026-12-04）
+
+用户要求"只做旧逻辑审核、旧页面审核，不新增功能"，并明确：**生效时机统一按「重启应用后生效」**，
+不区分即时/重启（模块圈通用做法，简单不误导）。同时删掉上一轮加的「重启应用」按钮——
+没 root 杀不了进程，两个 App 都在运行时也不该乱杀，这个功能没意义。
+
+审计发现并修掉：
+
+| 问题 | 性质 | 修法 |
+|---|---|---|
+| 「隐藏桌面图标」只在共用页显示 | 设计矛盾 | 图标是模块级的，改常驻；写入用 `writeGlobalSwitch` 固定写 `shared.*`，不随分应用 scope 变 |
+| `pollService` 比较 `readSeparate()` 原始值，`build()` 渲染用 `readSeparate() && multiApp` | **会死循环** | 两边统一用「生效值」比较；只装一个 App 时残留的 `separate=1` 不再触发无限 reload |
+| `findText` 深度优先取第一个 TextView | 误判 | tab 按钮可能有角标（「签到」红点），改成取**最长**文本（tab 名几乎总比角标长） |
+| `EFFECT_HINT` 常量声明未用 | 死代码 | 删除 |
+| README/SUMMARY 引用「重启应用」按钮 | 文档与代码不一致 | 同步改为"改动后需重启应用生效" |
+
+**验证方式的教训**：手动 `cp` 配置文件到 `/data/adb/lspd/modules/<pkg>/files/` 来构造测试场景，
+然后 `cat` 验证——这个方法**不可靠**。框架的 remote file 与磁盘文件不同步，
+`cat` 看到的可能是旧内容。验证必须走模块 App 自己的读写路径（设置页开关、诊断导出）。
+
+真机验证（只装红果、漫剧未装）：
+
+```
+install summary: config=3 gate=1 refresh=1 purify=6 tabs=1 | scope=shared midroll=true ...
+配置改写: AdConfigModel.adAvailableConfig 关闭 4 个广告位
+诊断: scope=shared separate=0        ← 残留的 separate=1 已被自动清理
+```
+
+边界推理（漫剧单独存在，逻辑与红果对称）：`installedTargets()` 只含 kylin → `multiApp=false`
+→ 不显示分应用开关、scope 落 shared、「目标应用」只列漫剧；残留的 `separate=1` 会被清理。
+
+### 12.8 开源
 
 仓库：<https://github.com/ilhmtfmlt2/gclean>（public，署名 HarrySuta）。
 

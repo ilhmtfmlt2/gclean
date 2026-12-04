@@ -20,7 +20,10 @@ import io.github.libxposed.api.XposedInterface;
  *
  * <p>开关由模块 App 写进「远程文件」（libxposed API 102 的 Remote File：
  * App 侧 {@code XposedService.openRemoteFile}，注入进程侧 {@code XposedModule.openRemoteFile}，
- * 两边是同一份文件，不需要 ContentProvider，也不需要重启宿主）。
+ * 两边是同一份文件，不需要 ContentProvider）。
+ *
+ * <p>读取做了 2 秒 TTL 惰性刷新：中插/暂停/高刷这类**持续调用**的判定点能跟着开关走；
+ * 但界面净化、底部导航的 hook 只在创建时跑一次，改开关后已创建的不回炉，要重启应用。
  *
  * <h3>配置作用域</h3>
  * 红果短剧（com.phoenix.read）和红果漫剧（com.kylin.read）是两个 App，配置支持两种模式：

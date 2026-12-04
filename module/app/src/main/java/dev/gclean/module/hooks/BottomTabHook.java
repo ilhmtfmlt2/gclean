@@ -115,26 +115,36 @@ public final class BottomTabHook {
         return null;
     }
 
+    /**
+     * 取 tab 按钮上最能代表它的文字。
+     *
+     * <p>不能简单取第一个 TextView——按钮里可能有角标（「签到」红点），深度优先会先撞上它。
+     * 改为收集所有文本取**最长**的：tab 名（首页/剧场…）几乎总比角标长。
+     */
     private static String findText(View view, int depth) {
         if (view == null || depth > 8) {
             return null;
         }
+        String best = null;
         if (view instanceof TextView) {
             CharSequence t = ((TextView) view).getText();
-            if (t != null && t.length() > 0) {
-                return t.toString().trim();
+            if (t != null) {
+                String s = t.toString().trim();
+                if (!s.isEmpty()) {
+                    best = s;
+                }
             }
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
                 String t = findText(group.getChildAt(i), depth + 1);
-                if (t != null && !t.isEmpty()) {
-                    return t;
+                if (t != null && (best == null || t.length() > best.length())) {
+                    best = t;
                 }
             }
         }
-        return null;
+        return best;
     }
 
     private static Class<?> load(ClassLoader cl, String name) {
