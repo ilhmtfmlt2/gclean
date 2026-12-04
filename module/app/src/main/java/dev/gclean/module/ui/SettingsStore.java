@@ -95,7 +95,12 @@ public final class SettingsStore {
         return writeRaw(raw);
     }
 
-    /** 读全部细粒度开关（缺失默认开）。 */
+    /**
+     * 读全部开关（缺失默认开）。
+     *
+     * <p>**必须覆盖 UI 上出现的每一个开关**——`bindValues()` 拿这张表刷新页面，
+     * 表里没有的键会被当成 false 刷掉（「强制高刷」开关曾经因此关掉后再进来又变回关）。
+     */
     public static Map<String, Boolean> readSwitches() {
         Map<String, String> raw = readRaw();
         Map<String, Boolean> out = new LinkedHashMap<>();
@@ -103,10 +108,20 @@ public final class SettingsStore {
             String v = value(raw, key);
             out.put(key, v == null || "1".equals(v));
         }
+        // 隐藏图标是模块级设置，固定读 shared 前缀，不跟 scope
+        String hide = raw.get(HookPrefs.SCOPE_SHARED + "." + HookPrefs.KEY_HIDE_ICON);
+        if (hide == null) {
+            hide = raw.get(HookPrefs.KEY_HIDE_ICON);
+        }
+        out.put(HookPrefs.KEY_HIDE_ICON, hide != null && "1".equals(hide));
         return out;
     }
 
     public static boolean writeSwitch(String key, boolean value) {
+        // 隐藏图标固定写 shared.*，不随分应用 scope 走
+        if (HookPrefs.KEY_HIDE_ICON.equals(key)) {
+            return writeGlobalSwitch(key, value);
+        }
         return put(key, value ? "1" : "0");
     }
 

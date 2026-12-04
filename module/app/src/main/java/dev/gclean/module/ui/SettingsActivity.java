@@ -185,13 +185,24 @@ public class SettingsActivity extends Activity {
             if (HookPrefs.KEY_SEPARATE.equals(tag)) {
                 continue;
             }
-            // tag 可能是 "key1,key2" 这种多物理 key 的组合：全开才算开
+            // tag 可能是 "key1,key2" 这种多物理 key 的组合：全开才算开。
+            // 表里没有的 key 说明它不归 readSwitches 管（比如分应用开关），跳过——
+            // 否则会被当成 false 刷掉，表现就是"开关打开后重进又变回关"。
             boolean on = true;
+            boolean managed = true;
             for (String k : tag.split(",")) {
-                if (!Boolean.TRUE.equals(values.get(k))) {
+                Boolean v = values.get(k);
+                if (v == null) {
+                    managed = false;
+                    break;
+                }
+                if (!v) {
                     on = false;
                     break;
                 }
+            }
+            if (!managed) {
+                continue;
             }
             Switch s = e.getValue();
             s.setOnCheckedChangeListener(null);
