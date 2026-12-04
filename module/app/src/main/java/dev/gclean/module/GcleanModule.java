@@ -7,6 +7,7 @@ import dev.gclean.module.hooks.AdConfigHook;
 import dev.gclean.module.hooks.AdConfigRewriter;
 import dev.gclean.module.hooks.AdPositionHook;
 import dev.gclean.module.hooks.BottomTabHook;
+import dev.gclean.module.hooks.DialogPurifyHook;
 import dev.gclean.module.hooks.ExtraAdHook;
 import dev.gclean.module.hooks.FloatCleanHook;
 import dev.gclean.module.hooks.NativeSettingsEntry;
@@ -117,6 +118,12 @@ public class GcleanModule extends XposedModule {
             extraHooks = ExtraAdHook.install(this, cl);
         } catch (Throwable t) {
             GcleanLog.e("补充广告闸门安装失败", t);
+        }
+
+        try {
+            DialogPurifyHook.install(this, cl);
+        } catch (Throwable t) {
+            GcleanLog.e("弹窗净化安装失败", t);
         }
 
         // 设置页入口：优先做成宿主原生的一行（改 Compose 的数据源），
