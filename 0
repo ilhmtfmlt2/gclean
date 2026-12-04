@@ -1,0 +1,21 @@
+// 全选 / 全不选
+        list.addView(divider(a, p));
+        LinearLayout batch = new LinearLayout(a);
+        batch.setOrientation(LinearLayout.HORIZONTAL);
+        batch.setGravity(Gravity.CENTER_VERTICAL);
+        batch.setPadding(0, dp(a, 14), 0, dp(a, 4));
+
+        TextView allOn = new TextView(a);
+        allOn.setText("全选");
+        allOn.setTextSize(14);
+        allOn.setTextColor(p.accent);
+        allOn.setTypeface(Typeface.DEFAULT_BOLD);
+        allOn.setOnClickListener(v -> setGroup(a, dialog, container, group, true));
+        batch.addView(allOn);
+
+        batch.addView(text(a, p, "　", 14, p.textSecondary));
+        batch.addView(text(a, p, "全不选", 14, p.warn,
+                () -> setGroup(a, dialog, container, group, false)));
+        list.addView(batch);
+        return root;
+   

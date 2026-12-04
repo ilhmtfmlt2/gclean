@@ -153,8 +153,15 @@ public final class KylinSettingsEntry {
         return null;
     }
 
-    /** 从宿主现有的行读样式：整套 LayoutParams + background 都复制。 */
+    /**
+     * 从宿主现有的行读样式：整套 LayoutParams + background 都复制。
+     *
+     * <p>**缓存**：同一个宿主版本下行的样式是稳定的，不用每次 onResume 都读。
+     */
     private static Style readStyle(Activity activity, ViewGroup recycler) {
+        if (sCachedStyle != null) {
+            return sCachedStyle;
+        }
         Style s = new Style();
         if (recycler.getChildCount() > 0) {
             View first = recycler.getChildAt(0);
@@ -199,8 +206,11 @@ public final class KylinSettingsEntry {
                 s.arrowBg = a.getBackground();
             }
         }
+        sCachedStyle = s;
         return s;
     }
+
+    private static volatile Style sCachedStyle;
 
     /** 用宿主的样式构造一行「净果设置」。 */
     private static View buildRow(Activity activity, Style s, Runnable onClick) {

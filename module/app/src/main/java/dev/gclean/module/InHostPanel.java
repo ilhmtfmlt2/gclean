@@ -250,6 +250,14 @@ public final class InHostPanel {
         d.setPadding(0, dp(a, 3), 0, 0);
         titleBox.addView(d);
         bar.addView(titleBox);
+
+        // 右上角一个「全选 / 全不选」切换按钮：文案跟着当前状态走，
+        // 比底部两个按钮省事，也不用滚到底。
+        TextView batch = new TextView(a);
+        batch.setTextSize(13);
+        batch.setTextColor(p.accent);
+        batch.setPadding(dp(a, 12), dp(a, 8), dp(a, 4), dp(a, 8));
+        bar.addView(batch);
         root.addView(bar);
 
         ScrollView sv = new ScrollView(a);
@@ -263,6 +271,30 @@ public final class InHostPanel {
 
         Map<String, String> conf = HostConfig.readAll(a);
         Set<String> hiddenTabs = parseTabs(value(conf, HookPrefs.KEY_TABS_HIDDEN));
+
+        // 当前这一组里有多少项是开的，决定右上角按钮显示「全选」还是「全不选」
+        int onCount = 0;
+        for (UiSchema.Item it : group.items) {
+            if (!supported(a, it.cap)) {
+                continue;
+            }
+            boolean on = "tab".equals(it.kind)
+                    ? !hiddenTabs.contains(it.keys[0])
+                    : allOn(conf, it.keys);
+            if (on) {
+                onCount++;
+            }
+        }
+        final int total = UiSchema.supportedCount(group, cap -> supported(a, cap));
+        final boolean allOn = total > 0 && onCount >= total;
+        // 「底部导航」不给全选：全选 = 隐藏所有 tab，用户误操作就回不来了。
+        // 其它组的全选是「启用全部」，语义安全。
+        if ("tabs".equals(group.id)) {
+            batch.setVisibility(View.GONE);
+        } else {
+            batch.setText(allOn ? "全不选" : "全选");
+            batch.setOnClickListener(v -> setGroup(a, dialog, container, group, !allOn));
+        }
 
         boolean first = true;
         int shown = 0;
@@ -283,6 +315,8 @@ public final class InHostPanel {
         }
 
         if (shown == 0) {
+            // 一项都不支持时，右上角那个「全选」按钮没意义，藏掉
+            batch.setVisibility(View.GONE);
             TextView tip = new TextView(a);
             tip.setText("当前版本不支持此功能");
             tip.setTextSize(13);
@@ -293,25 +327,7 @@ public final class InHostPanel {
             return root;
         }
 
-        // 全选 / 全不选
-        list.addView(divider(a, p));
-        LinearLayout batch = new LinearLayout(a);
-        batch.setOrientation(LinearLayout.HORIZONTAL);
-        batch.setGravity(Gravity.CENTER_VERTICAL);
-        batch.setPadding(0, dp(a, 14), 0, dp(a, 4));
-
-        TextView allOn = new TextView(a);
-        allOn.setText("全选");
-        allOn.setTextSize(14);
-        allOn.setTextColor(p.accent);
-        allOn.setTypeface(Typeface.DEFAULT_BOLD);
-        allOn.setOnClickListener(v -> setGroup(a, dialog, container, group, true));
-        batch.addView(allOn);
-
-        batch.addView(text(a, p, "　", 14, p.textSecondary));
-        batch.addView(text(a, p, "全不选", 14, p.warn,
-                () -> setGroup(a, dialog, container, group, false)));
-        list.addView(batch);
+        // 全选/全不选已挪到标题栏右上角（一个按钮切换），底部不再放
         return root;
     }
 
@@ -484,22 +500,35 @@ public final class InHostPanel {
      *
      * <p>模块 App 那边扫 APK（{@link CapabilityProbe#probe}），这里在宿主进程内直接加载类——
      * 更快也更准（类真能加载才算支持）。两边的锚点表是同一份。
+     *
+     * <p>**结果缓存**：同一个进程内类能不能加载是稳定的，不用每次渲染都反射。
      */
     private static boolean supported(Activity a, String capKey) {
         if (capKey == null) {
             return true;   // 无锚点 = 无条件可用
         }
+        Boolean cached = CAP_CACHE.get(capKey);
+        if (cached != null) {
+            return cached;
+        }
         String cls = CapabilityProbe.anchorClass(capKey);
         if (cls == null) {
+            CAP_CACHE.put(capKey, Boolean.TRUE);
             return true;
         }
+        boolean ok;
         try {
             Class.forName(cls, false, a.getClassLoader());
-            return true;
+            ok = true;
         } catch (Throwable t) {
-            return false;
+            ok = false;
         }
+        CAP_CACHE.put(capKey, ok);
+        return ok;
     }
+
+    private static final java.util.Map<String, Boolean> CAP_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     // ───────────────────────── 配置读写 ─────────────────────────
 
