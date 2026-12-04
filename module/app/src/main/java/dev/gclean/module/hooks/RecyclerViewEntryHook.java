@@ -128,6 +128,11 @@ public final class RecyclerViewEntryHook {
             return false;
         }
 
+        // 我们那一行加在**列表末尾**。
+        //
+        // 试过插到最前面（hongguo 是插最前），但那要改 pos 再 proceed——
+        // 实测会让宿主的 RecyclerView 状态错乱、设置页 ANR 后被系统杀掉。
+        // 末尾虽然要滚到底才看得见，但**不崩**，这是硬约束。
         doHook(getCount, "gclean.entry.rv.count", chain -> {
             Object r = chain.proceed();
             int orig = r instanceof Integer ? (Integer) r : 0;
