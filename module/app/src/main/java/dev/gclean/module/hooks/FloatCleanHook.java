@@ -5,6 +5,7 @@ import android.content.Context;
 import android.view.ViewGroup;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 import dev.gclean.module.GcleanLog;
 import dev.gclean.module.HookPrefs;
@@ -72,6 +73,31 @@ public final class FloatCleanHook {
                 new Class<?>[]{Activity.class}, "首页悬浮窗", "purify.mainFloat"));
         installed += record("purify.pendantTips", hookNamedMethod(xposed, cl, CLS_PENDANT_TIPS, "tryShowFloatTips",
                 null, "一键领红包", "purify.pendantTips"));
+
+        // 漫剧的金币挂件是 Compose（GoldCoinBoxPanelKt），不走 PendantController。
+        // hook 它的主面板 Composable（第一个参数是 GoldCoinBoxViewModel 的那个），
+        // 返回 null = 面板根本不渲染。Composable hook 有崩的风险，包 try/catch 单独试。
+        try {
+            Class<?> panel = load(cl, "com.dragon.read.ug.kmp.goldcoinbox.GoldCoinBoxPanelKt");
+            if (panel != null) {
+                int panelHooks = 0;
+                for (Method m : panel.getDeclaredMethods()) {
+                    if (!Modifier.isStatic(m.getModifiers())) {
+                        continue;
+                    }
+                    Class<?>[] p = m.getParameterTypes();
+                    if (p.length < 2 || !p[0].getName().endsWith("GoldCoinBoxViewModel")) {
+                        continue;
+                    }
+                    panelHooks += hookNull(xposed, m, "漫剧金币宝盒", "purify.pendant");
+                }
+                if (panelHooks > 0) {
+                    GcleanLog.i("净化: 漫剧金币宝面板 hook " + panelHooks + " 条");
+                }
+            }
+        } catch (Throwable t) {
+            GcleanLog.d("漫剧金币宝面板 hook 失败（不影响其它）: " + t);
+        }
 
         // 两个增长条入口各对应一个开关；候选类逐个试（短剧/漫剧的混淆名不同）
         int growthM = 0;
