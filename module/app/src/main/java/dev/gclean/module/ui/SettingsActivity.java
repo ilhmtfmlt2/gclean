@@ -136,8 +136,10 @@ public class SettingsActivity extends Activity {
         }
         root.addView(apps);
 
-        // 能力探测（排查用）
+        // 能力探测（排查用）。**必须放后台**——扫两个 APK 的 dex 是重活，
+        // 在 UI 线程做会把模块自己的设置页卡住（表现为"打开就卡一下"）。
         LinearLayout caps = card("能力探测");
+        final java.util.List<TextView> capViews = new ArrayList<>();
         boolean first = true;
         for (String[] entry : new String[][]{{PKG_HONGGUO, "红果短剧"}, {PKG_KYLIN, "红果漫剧"}}) {
             if (!isInstalled(entry[0])) {
@@ -147,12 +149,41 @@ public class SettingsActivity extends Activity {
                 caps.addView(divider());
             }
             first = false;
-            caps.addView(infoRow(entry[1], capSummary(entry[0])));
+            TextView v = new TextView(this);
+            v.setText("探测中…");
+            v.setTextSize(13);
+            v.setTextColor(SUB);
+            v.setGravity(Gravity.END);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(11), 0, dp(11));
+            TextView k = text(entry[1], 14, TITLE, false);
+            k.setLayoutParams(new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(k);
+            row.addView(v);
+            caps.addView(row);
+            capViews.add(v);
         }
         if (first) {
             caps.addView(infoRow("—", "装好应用后再看"));
         }
         root.addView(caps);
+        final List<String> capPkgs = installedTargets();
+        if (!capPkgs.isEmpty()) {
+            new Thread(() -> {
+                final java.util.List<String> results = new ArrayList<>();
+                for (String pkg : capPkgs) {
+                    results.add(capSummary(pkg));
+                }
+                runOnUiThread(() -> {
+                    for (int i = 0; i < capViews.size() && i < results.size(); i++) {
+                        capViews.get(i).setText(results.get(i));
+                    }
+                });
+            }, "gclean-capprobe").start();
+        }
 
         // 隐藏图标：模块自身的存在方式，不算功能配置
         LinearLayout misc = card("模块");

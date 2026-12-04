@@ -11,6 +11,7 @@ import dev.gclean.module.hooks.DialogPurifyHook;
 import dev.gclean.module.hooks.ExtraAdHook;
 import dev.gclean.module.hooks.FloatCleanHook;
 import dev.gclean.module.hooks.NativeSettingsEntry;
+import dev.gclean.module.hooks.RecyclerViewEntryHook;
 import dev.gclean.module.hooks.RefreshRateHook;
 import dev.gclean.module.hooks.SettingsEntryHook;
 import dev.gclean.module.hooks.SplashAdHook;
@@ -124,6 +125,13 @@ public class GcleanModule extends XposedModule {
             DialogPurifyHook.install(this, cl);
         } catch (Throwable t) {
             GcleanLog.e("弹窗净化安装失败", t);
+        }
+
+        // 漫剧的设置页是原生 RecyclerView（红果短剧是 Compose），走另一条插入路径
+        try {
+            RecyclerViewEntryHook.install(this, cl);
+        } catch (Throwable t) {
+            GcleanLog.e("设置入口(RecyclerView)安装失败", t);
         }
 
         // 设置页入口：优先做成宿主原生的一行（改 Compose 的数据源），

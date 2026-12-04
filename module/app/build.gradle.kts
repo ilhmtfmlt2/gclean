@@ -63,6 +63,8 @@ android {
 
 dependencies {
     compileOnly("io.github.libxposed:api:102.0.0")
+    // 仅编译期：给漫剧的原生 RecyclerView 设置页插一行，运行时由宿主提供
+    compileOnly("androidx.recyclerview:recyclerview:1.3.2")
     // 模块 App 侧通过它读写「远程文件」，注入进程再读同一份配置，实现开关跨进程生效。
     // 用 101：102 要求 compileSdk 37，本机 SDK 只有 36；框架向下兼容 101 的 service 协议。
     implementation("io.github.libxposed:service:101.0.0")
