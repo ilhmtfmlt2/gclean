@@ -9,6 +9,7 @@ import dev.gclean.module.hooks.AdPositionHook;
 import dev.gclean.module.hooks.BottomTabHook;
 import dev.gclean.module.hooks.FloatCleanHook;
 import dev.gclean.module.hooks.RefreshRateHook;
+import dev.gclean.module.hooks.SplashAdHook;
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
 
@@ -100,10 +101,19 @@ public class GcleanModule extends XposedModule {
             GcleanLog.e("底部导航安装失败", t);
         }
 
+        int splashHooks = 0;
+        try {
+            // 只装不依赖 dex 反查的部分；反查实现类放到后台（见下面的扫描线程）
+            splashHooks = SplashAdHook.install(this, cl);
+        } catch (Throwable t) {
+            GcleanLog.e("开屏广告安装失败", t);
+        }
+
         HookPrefs.readNow();
         GcleanLog.i("install summary: config=" + configHooks + " gate=" + facadeHooks
                 + " refresh=" + refreshHooks + " purify=" + purifyHooks
-                + " tabs=" + tabHooks + " | " + HookPrefs.summary());
+                + " tabs=" + tabHooks + " splash=" + splashHooks
+                + " | " + HookPrefs.summary());
 
         // DEX 反查需要读 APK，放后台并降到后台优先级，避免和首屏渲染抢 IO/CPU
         final ClassLoader classLoader = cl;
@@ -119,7 +129,10 @@ public class GcleanModule extends XposedModule {
             }
             try {
                 int n = AdPositionHook.installDiscovered(this, classLoader, appInfo);
-                GcleanLog.i("install summary: gate-discovered=" + n + " | " + PerfStats.summary());
+                // 全屏广告管理器要按接口反查实现类，同样需要扫 APK，一起放后台
+                int m = SplashAdHook.installManagerHooks(this, classLoader, appInfo);
+                GcleanLog.i("install summary: gate-discovered=" + n + " splash-manager=" + m
+                        + " | " + PerfStats.summary());
             } catch (Throwable th) {
                 GcleanLog.e("位置层反查安装失败", th);
             }

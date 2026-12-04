@@ -29,8 +29,10 @@ public final class DexIndex {
 
     private final List<String> mDexSources;
     private final List<String> mSplitDirs;
+    private final String mDataDir;
 
     public DexIndex(ApplicationInfo info) {
+        mDataDir = info != null ? info.dataDir : null;
         List<String> sources = new ArrayList<>();
         if (info != null && info.sourceDir != null) {
             sources.add(info.sourceDir);
@@ -56,6 +58,18 @@ public final class DexIndex {
      * @param stopOnFirstHit 找到一个就停止扫描（接口实现通常唯一，可省掉绝大部分 IO）
      */
     public Set<String> implementationsOf(String interfaceName, boolean stopOnFirstHit) {
+        // 同一个接口只扫一次：位置过滤和开屏各要一个接口，不缓存就要扫两遍 APK。
+        // 进程内用内存缓存，跨进程（宿主每次冷启动都是新进程）用文件缓存。
+        String key = key() + "|" + interfaceName;
+        Set<String> cached = sCache.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        Set<String> disk = readDiskCache(key);
+        if (disk != null) {
+            sCache.put(key, disk);
+            return disk;
+        }
         long start = System.nanoTime();
         String descriptor = "L" + interfaceName.replace('.', '/') + ";";
         byte[] needle = descriptor.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
@@ -64,18 +78,94 @@ public final class DexIndex {
         try {
             for (String apk : mDexSources) {
                 if (scanApk(new File(apk), needle, interfaceName, result) && stopOnFirstHit) {
-                    return result;
+                    break;
                 }
             }
             for (String split : mSplitDirs) {
                 if (scanApk(new File(split), needle, interfaceName, result) && stopOnFirstHit) {
-                    return result;
+                    break;
                 }
             }
-            return result;
+            Set<String> out = Collections.unmodifiableSet(result);
+            sCache.put(key, out);
+            writeDiskCache(key, result);
+            return out;
         } finally {
             PerfStats.DEX_NANOS.addAndGet(System.nanoTime() - start);
         }
+    }
+
+    private static final String DISK_PREFIX = "gclean_dex_";
+
+    private String diskPath(String key) {
+        if (mDataDir == null) {
+            return null;
+        }
+        return mDataDir + "/" + DISK_PREFIX + Math.abs(key.hashCode()) + ".cache";
+    }
+
+    private Set<String> readDiskCache(String key) {
+        String path = diskPath(key);
+        if (path == null) {
+            return null;
+        }
+        try {
+            File f = new File(path);
+            if (!f.isFile()) {
+                return null;
+            }
+            String s = new String(java.nio.file.Files.readAllBytes(f.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8).trim();
+            // 首行是指纹，用来确认缓存还对得上（宿主升级后大小/时间变了就失效）
+            int nl = s.indexOf('\n');
+            if (nl <= 0 || !key.equals(s.substring(0, nl))) {
+                return null;
+            }
+            Set<String> set = new LinkedHashSet<>();
+            for (String line : s.substring(nl + 1).split("\n")) {
+                String t = line.trim();
+                if (!t.isEmpty()) {
+                    set.add(t);
+                }
+            }
+            return Collections.unmodifiableSet(set);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private void writeDiskCache(String key, Set<String> classes) {
+        String path = diskPath(key);
+        if (path == null) {
+            return;
+        }
+        try {
+            StringBuilder sb = new StringBuilder(key).append('\n');
+            for (String c : classes) {
+                sb.append(c).append('\n');
+            }
+            java.nio.file.Files.write(new File(path).toPath(),
+                    sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Throwable ignored) {
+            // 写不进去只是下次多扫一遍
+        }
+    }
+
+    private static final java.util.Map<String, Set<String>> sCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** APK 指纹：大小 + 修改时间，宿主升级后自然失效。 */
+    private String key() {
+        StringBuilder sb = new StringBuilder();
+        for (String p : mDexSources) {
+            File f = new File(p);
+            sb.append(f.length()).append(':').append(f.lastModified()).append(';');
+        }
+        for (String p : mSplitDirs) {
+            File f = new File(p);
+            sb.append(f.length()).append(':').append(f.lastModified()).append(';');
+        }
+        return sb.toString();
     }
 
     /** @return 本 APK 内是否已找到实现类 */
