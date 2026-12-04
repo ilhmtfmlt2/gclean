@@ -158,11 +158,12 @@ public final class InHostPanel {
         TextView done = new TextView(a);
         done.setText("完成");
         done.setTextSize(15);
-        done.setTextColor(p.text);
+        done.setTextColor(0xFFFFFFFF);
         done.setTypeface(Typeface.DEFAULT_BOLD);
         done.setGravity(Gravity.CENTER);
         done.setPadding(0, dp(a, 15), 0, dp(a, 15));
-        done.setBackground(round(p.accentSoft, dp(a, 16)));
+        // 橙红底 + 白字：比原来的浅红底更醒目（hongguo 是 accentSoft，但对比度不够）
+        done.setBackground(round(p.accent, dp(a, 16)));
         done.setOnClickListener(v -> dialog.dismiss());
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -178,7 +179,10 @@ public final class InHostPanel {
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(a, 16), dp(a, 16), dp(a, 16), dp(a, 16));
-        card.setBackground(round(p.surface, dp(a, 16)));
+        // 带 ripple 的圆角背景：点按有涟漪反馈，更像原生
+        GradientDrawable cardBg = round(p.surface, dp(a, 16));
+        card.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(p.accentSoft), cardBg, cardBg));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(a, 12);
@@ -287,6 +291,29 @@ public final class InHostPanel {
         }
         final int total = UiSchema.supportedCount(group, cap -> supported(a, cap));
         final boolean allOn = total > 0 && onCount >= total;
+
+        // 右上角按钮的文案跟开关实时联动：每次拨开关都重算一次。
+        // 不做的话，你拨了几个开关后它还显示「全不选」，看着像没反应。
+        final Runnable refreshBatch = () -> {
+            Map<String, String> c = HostConfig.readAll(a);
+            Set<String> ht = parseTabs(value(c, HookPrefs.KEY_TABS_HIDDEN));
+            int on = 0;
+            for (UiSchema.Item it : group.items) {
+                if (!supported(a, it.cap)) {
+                    continue;
+                }
+                boolean v = "tab".equals(it.kind)
+                        ? !ht.contains(it.keys[0])
+                        : allOn(c, it.keys);
+                if (v) {
+                    on++;
+                }
+            }
+            boolean all = total > 0 && on >= total;
+            batch.setText(all ? "全不选" : "全选");
+            batch.setOnClickListener(v -> setGroup(a, dialog, container, group, !all));
+        };
+
         // 「底部导航」不给全选：全选 = 隐藏所有 tab，用户误操作就回不来了。
         // 其它组的全选是「启用全部」，语义安全。
         if ("tabs".equals(group.id)) {
@@ -308,9 +335,9 @@ public final class InHostPanel {
             first = false;
             shown++;
             if ("tab".equals(item.kind)) {
-                list.addView(tabRow(a, p, item, hiddenTabs.contains(item.keys[0])));
+                list.addView(tabRow(a, p, item, hiddenTabs.contains(item.keys[0]), refreshBatch));
             } else {
-                list.addView(switchRow(a, p, item, allOn(conf, item.keys)));
+                list.addView(switchRow(a, p, item, allOn(conf, item.keys), refreshBatch));
             }
         }
 
@@ -331,7 +358,8 @@ public final class InHostPanel {
         return root;
     }
 
-    private static View switchRow(Activity a, Palette p, UiSchema.Item item, boolean on) {
+    private static View switchRow(Activity a, Palette p, UiSchema.Item item, boolean on,
+                                  Runnable onChanged) {
         LinearLayout row = rowShell(a, item.title, item.desc, p);
 
         Switch sw = new Switch(a);
@@ -345,6 +373,9 @@ public final class InHostPanel {
             if (ok) {
                 HookPrefs.forceReload();
                 GcleanLog.i("面板: " + item.title + " -> " + checked);
+                if (onChanged != null) {
+                    onChanged.run();   // 让右上角按钮的文案跟着变
+                }
             } else {
                 button.setChecked(!checked);
                 Toast.makeText(a, "保存失败", Toast.LENGTH_SHORT).show();
@@ -355,7 +386,8 @@ public final class InHostPanel {
     }
 
     /** 底部导航：开 = 隐藏（文案「隐藏首页」与开关语义一致）。 */
-    private static View tabRow(Activity a, Palette p, UiSchema.Item item, boolean hidden) {
+    private static View tabRow(Activity a, Palette p, UiSchema.Item item, boolean hidden,
+                               Runnable onChanged) {
         LinearLayout row = rowShell(a, item.title, item.desc, p);
 
         Switch sw = new Switch(a);
@@ -374,6 +406,9 @@ public final class InHostPanel {
             if (ok) {
                 HookPrefs.forceReload();
                 GcleanLog.i("面板: 隐藏" + label + " -> " + checked);
+                if (onChanged != null) {
+                    onChanged.run();
+                }
             } else {
                 button.setChecked(!checked);
                 Toast.makeText(a, "保存失败", Toast.LENGTH_SHORT).show();
