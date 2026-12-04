@@ -30,6 +30,15 @@ public final class Constants {
 
     public static final String TAG = "Gclean";
 
+    /**
+     * 模块自身的包名与设置页类名。
+     *
+     * <p>注入进程用它拉起模块的设置页（长按底栏「首页」）。改 applicationId 时要同步
+     * {@code module/app/build.gradle.kts} 里的值。
+     */
+    public static final String MODULE_PKG = "io.github.ilhmtfmlt2.gclean";
+    public static final String SETTINGS_CLASS = "dev.gclean.module.ui.SettingsActivity";
+
     /** 红果免费短剧 */
     public static final String PKG_HONGGUO = "com.phoenix.read";
     /** 红果免费漫剧（同一套代码基线） */
@@ -42,6 +51,18 @@ public final class Constants {
     public static final String IFACE_AD_CONFIG_MANAGER = "com.dragon.read.ad.manager.NsAdConfigManagerApi";
     /** 广告能力门面，类名稳定，可作为兜底 hook 点。 */
     public static final String CLS_NS_AD_IMPL = "com.dragon.read.component.biz.impl.NsAdImpl";
+
+    /**
+     * 红果设置页。
+     *
+     * <p>{@code KmpRootSettingsActivity} 是实际生效的那个（Compose 渲染，整页一个
+     * {@code ComposeView}）；{@code SettingsActivity} 是早期版本的原生 RecyclerView 实现，
+     * 留着作为兼容锚点。两个都挂，谁在就插谁。
+     */
+    public static final String CLS_KMP_SETTINGS =
+            "com.dragon.read.component.biz.impl.mine.settings.KmpRootSettingsActivity";
+    public static final String CLS_HONGGUO_SETTINGS =
+            "com.dragon.read.component.biz.impl.mine.settings.SettingsActivity";
     public static final String METHOD_CHECK_AD_AVAILABLE = "checkAdAvailable";
 
     // ───────────────────────── 广告位分类 ─────────────────────────

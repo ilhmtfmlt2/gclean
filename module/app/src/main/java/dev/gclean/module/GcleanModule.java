@@ -7,8 +7,12 @@ import dev.gclean.module.hooks.AdConfigHook;
 import dev.gclean.module.hooks.AdConfigRewriter;
 import dev.gclean.module.hooks.AdPositionHook;
 import dev.gclean.module.hooks.BottomTabHook;
+import dev.gclean.module.hooks.ExtraAdHook;
 import dev.gclean.module.hooks.FloatCleanHook;
+import dev.gclean.module.hooks.InHostPanelPageHook;
+import dev.gclean.module.hooks.NativeSettingsEntry;
 import dev.gclean.module.hooks.RefreshRateHook;
+import dev.gclean.module.hooks.SettingsEntryHook;
 import dev.gclean.module.hooks.SplashAdHook;
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
@@ -109,11 +113,53 @@ public class GcleanModule extends XposedModule {
             GcleanLog.e("开屏广告安装失败", t);
         }
 
+        int extraHooks = 0;
+        try {
+            extraHooks = ExtraAdHook.install(this, cl);
+        } catch (Throwable t) {
+            GcleanLog.e("补充广告闸门安装失败", t);
+        }
+
+        // 设置页入口：优先做成宿主原生的一行（改 Compose 的数据源），
+        // 结构对不上才退回「底部浮层卡片」这个次优方案。
+        int entryHooks = 0;
+        try {
+            entryHooks = NativeSettingsEntry.install(this, cl);
+        } catch (Throwable t) {
+            GcleanLog.e("原生入口安装失败", t);
+        }
+        if (entryHooks == 0) {
+            try {
+                entryHooks = SettingsEntryHook.install(this, cl);
+            } catch (Throwable t) {
+                GcleanLog.e("浮层入口安装失败", t);
+            }
+        }
+        // 注意：不要再装 InHostPanelPageHook——二级页现在是「数据源直接返回宿主的开关行」，
+        // 由宿主自己渲染；再套一层自绘 View 反而会把它盖掉。
+
         HookPrefs.readNow();
+
+        // onPackageReady 时 Application 还没挂上，拿不到 Context 就读不到宿主里的配置。
+        // 稍微等一会儿再拿一次，拿到后 HookPrefs 会立刻重读（hook 内部都是运行时判断，
+        // 所以晚一点读到不影响最终行为）。
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            try {
+                Class<?> thread = Class.forName("android.app.ActivityThread");
+                java.lang.reflect.Method m = thread.getDeclaredMethod("currentApplication");
+                m.setAccessible(true);
+                Object app = m.invoke(null);
+                if (app instanceof android.content.Context) {
+                    HookPrefs.attachContext((android.content.Context) app);
+                }
+            } catch (Throwable t) {
+                GcleanLog.d("延迟拿 Context 失败: " + t);
+            }
+        }, 300L);
         GcleanLog.i("install summary: config=" + configHooks + " gate=" + facadeHooks
                 + " refresh=" + refreshHooks + " purify=" + purifyHooks
-                + " tabs=" + tabHooks + " splash=" + splashHooks
-                + " | " + HookPrefs.summary());
+                + " tabs=" + tabHooks + " splash=" + splashHooks + " extra=" + extraHooks
+                + " entry=" + entryHooks + " | " + HookPrefs.summary());
 
         // DEX 反查需要读 APK，放后台并降到后台优先级，避免和首屏渲染抢 IO/CPU
         final ClassLoader classLoader = cl;

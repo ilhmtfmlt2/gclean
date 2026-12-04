@@ -50,6 +50,13 @@ public final class AdConfigHook {
                 continue;
             }
             String id = "gclean.config.fromJson." + params[1].getSimpleName() + "." + params[0].getSimpleName();
+            // Gson 解析是高频调用，ART 会把小方法内联进调用方，内联出去的副本绕过 hook——
+            // 表现就是"大部分时候改写了、偶尔漏一条，日志里还没有记录"
+            try {
+                xposed.deoptimize(method);
+            } catch (Throwable ignored) {
+                // 取不到就退化成普通 hook
+            }
             try {
                 xposed.hook(method)
                         .setId(id)

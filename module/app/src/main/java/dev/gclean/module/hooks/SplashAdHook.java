@@ -128,83 +128,20 @@ public final class SplashAdHook {
         return n;
     }
 
-    // ───────────────────────── 小工具 ─────────────────────────
-
+    // 小工具统一放在 {@link HookUtil}，这里只做参数适配
     private static Class<?> load(ClassLoader cl, String name) {
-        try {
-            return Class.forName(name, false, cl);
-        } catch (Throwable t) {
-            return null;
-        }
+        return HookUtil.load(cl, name);
     }
 
-    /** 按「方法名 + 参数类型名」找方法；参数类型按字符串比，不加载宿主的类。 */
     private static Method methodOf(Class<?> clazz, String name, String... paramNames) {
-        if (clazz == null) {
-            return null;
-        }
-        for (Method m : clazz.getDeclaredMethods()) {
-            if (!m.getName().equals(name)) {
-                continue;
-            }
-            Class<?>[] p = m.getParameterTypes();
-            if (p.length != paramNames.length) {
-                continue;
-            }
-            boolean match = true;
-            for (int i = 0; i < p.length; i++) {
-                if (!p[i].getName().equals(paramNames[i])) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) {
-                return m;
-            }
-        }
-        return null;
+        return HookUtil.methodOf(clazz, name, paramNames);
     }
 
     private static int hookReturnFalse(XposedInterface xposed, Method method, String id) {
-        if (method == null) {
-            return 0;
-        }
-        try {
-            xposed.deoptimize(method);
-        } catch (Throwable ignored) {
-            // 取不到就退化成普通 hook，不影响正确性
-        }
-        try {
-            xposed.hook(method)
-                    .setId(id)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain -> Boolean.FALSE);
-            return 1;
-        } catch (Throwable t) {
-            GcleanLog.d("hook 失败(跳过): " + id + " " + t);
-            return 0;
-        }
+        return HookUtil.hookReturnFalse(xposed, method, id);
     }
 
-    /** 让方法什么都不做（不调用 proceed）。 */
     private static int hookNoOp(XposedInterface xposed, Method method, String id) {
-        if (method == null) {
-            return 0;
-        }
-        try {
-            xposed.deoptimize(method);
-        } catch (Throwable ignored) {
-            // 同上
-        }
-        try {
-            xposed.hook(method)
-                    .setId(id)
-                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain -> null);
-            return 1;
-        } catch (Throwable t) {
-            GcleanLog.d("hook 失败(跳过): " + id + " " + t);
-            return 0;
-        }
+        return HookUtil.hookNoOp(xposed, method, id);
     }
 }

@@ -1,5 +1,7 @@
 package dev.gclean.module.ui;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.ParcelFileDescriptor;
 
 import java.io.BufferedReader;
@@ -12,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
+import dev.gclean.module.ConfigProvider;
 import dev.gclean.module.HookPrefs;
 import io.github.libxposed.service.XposedService;
 import io.github.libxposed.service.XposedServiceHelper;
@@ -33,13 +36,15 @@ public final class SettingsStore {
     /** 当前 UI 正在编辑的 scope。 */
     private static volatile String sScope = HookPrefs.SCOPE_SHARED;
 
+    private static volatile Context sApp;
     private static volatile XposedService sService;
     private static volatile boolean sInited;
 
     private SettingsStore() {
     }
 
-    public static void init() {
+    public static void init(Context ctx) {
+        sApp = ctx.getApplicationContext();
         if (sInited) {
             return;
         }
@@ -183,8 +188,24 @@ public final class SettingsStore {
         return v;
     }
 
+    /**
+     * 读全部配置。
+     *
+     * <p>**真源是模块 App 的 SharedPreferences**（宿主内的面板通过 {@link ConfigProvider}
+     * 改的也是这一份）；本地为空时回落到 remote file，用于接住升级上来的老配置。
+     */
     private static Map<String, String> readRaw() {
         Map<String, String> map = new LinkedHashMap<>();
+        Context ctx = sApp;
+        if (ctx != null) {
+            for (Map.Entry<String, ?> e : prefs(ctx).getAll().entrySet()) {
+                Object v = e.getValue();
+                map.put(e.getKey(), v == null ? "" : String.valueOf(v));
+            }
+            if (!map.isEmpty()) {
+                return map;
+            }
+        }
         String text = readText();
         if (text == null) {
             return map;
@@ -200,11 +221,28 @@ public final class SettingsStore {
     }
 
     private static boolean writeRaw(Map<String, String> map) {
-        StringBuilder sb = new StringBuilder();
-        for (Map.Entry<String, String> e : map.entrySet()) {
-            sb.append(e.getKey()).append('=').append(e.getValue()).append('\n');
+        Context ctx = sApp;
+        if (ctx == null) {
+            return false;
         }
-        return writeText(sb.toString());
+        SharedPreferences.Editor ed = prefs(ctx).edit().clear();
+        for (Map.Entry<String, String> e : map.entrySet()) {
+            ed.putString(e.getKey(), e.getValue());
+        }
+        boolean ok = ed.commit();
+        if (ok) {
+            // 顺手同步一份到 remote file，注入进程读 provider 失败时还有得兜
+            StringBuilder sb = new StringBuilder();
+            for (Map.Entry<String, String> e : map.entrySet()) {
+                sb.append(e.getKey()).append('=').append(e.getValue()).append('\n');
+            }
+            writeText(sb.toString());
+        }
+        return ok;
+    }
+
+    private static SharedPreferences prefs(Context ctx) {
+        return ctx.getSharedPreferences(ConfigProvider.PREF_NAME, Context.MODE_PRIVATE);
     }
 
     private static String readText() {

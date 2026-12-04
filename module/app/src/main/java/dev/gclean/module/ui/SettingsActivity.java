@@ -115,7 +115,7 @@ public class SettingsActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().setStatusBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        SettingsStore.init();
+        SettingsStore.init(this);
         setContentView(build());
     }
 

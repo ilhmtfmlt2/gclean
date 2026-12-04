@@ -111,6 +111,12 @@ public final class FloatCleanHook {
     }
 
     private static int hookNull(XposedInterface xposed, Method method, String label, String purifyKey) {
+        // 防内联：挂件展示判定一般很小，被内联后 hook 不生效
+        try {
+            xposed.deoptimize(method);
+        } catch (Throwable ignored) {
+            // 取不到就退化成普通 hook
+        }
         try {
             xposed.hook(method)
                     .setId("gclean.purify." + purifyKey)

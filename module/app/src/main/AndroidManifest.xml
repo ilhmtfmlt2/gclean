@@ -22,6 +22,17 @@
             android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
 
+        <!--
+            配置读写通道：注入进程（红果里）的 remote file 是只读的，
+            所以在宿主内弹出的设置面板要靠这个 provider 写模块 App 的配置。
+            exported 必须为 true 才能被宿主进程调用。
+        -->
+        <provider
+            android:name=".ConfigProvider"
+            android:authorities="io.github.ilhmtfmlt2.gclean.config"
+            android:exported="true"
+            android:grantUriPermissions="true" />
+
         <!-- 桌面入口做成 alias：可以在设置里启用/停用，实现「隐藏图标」 -->
         <activity-alias
             android:name=".LauncherAlias"

@@ -1,5 +1,7 @@
 package dev.gclean.module;
 
+import android.content.Context;
+import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 
@@ -7,6 +9,7 @@ import java.io.BufferedReader;
 import java.io.FileNotFoundException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -129,10 +132,105 @@ public final class HookPrefs {
         readNow();
     }
 
+    /**
+     * 读一次配置。
+     *
+     * <p>优先走模块 App 的 {@link ConfigProvider}——它是唯一真源，宿主内弹出的面板
+     * 也是往那里写的；读不到（模块未安装/provider 不可用）才回落到 remote file。
+     */
     public static void readNow() {
+        Context ctx = sHostCtx != null ? sHostCtx : currentContext();
+        Map<String, String> raw = ctx == null ? new LinkedHashMap<>() : HostConfig.readAll(ctx);
+
+        // 宿主里还没有配置（首次安装/升级）：把 remote file 里的老配置搬进来，免得丢设置
+        if (raw.isEmpty() && ctx != null) {
+            Map<String, String> legacy = readFromRemoteFile();
+            if (legacy != null && !legacy.isEmpty()) {
+                HostConfig.putAll(ctx, legacy);
+                raw = legacy;
+                if (!sSourceLogged) {
+                    sSourceLogged = true;
+                    GcleanLog.i("配置来源: 从 remote file 迁移 " + legacy.size() + " 项到宿主");
+                }
+            }
+        }
+        if (raw.isEmpty()) {
+            // 没配置就是全默认，直接返回（apply 空 map 也会得到默认值）
+            if (!sSourceLogged) {
+                sSourceLogged = true;
+                GcleanLog.i("配置来源: 空配置（全部默认开启）ctx=" + (ctx != null));
+            }
+            raw = new LinkedHashMap<>();
+        } else if (!sSourceLogged) {
+            sSourceLogged = true;
+            GcleanLog.i("配置来源: 宿主 SharedPreferences（" + raw.size() + " 项）");
+        }
+        apply(raw);
+    }
+
+    private static volatile boolean sSourceLogged;
+
+    /** 宿主 Application Context，由模块入口延迟注入（onPackageReady 时还拿不到）。 */
+    private static volatile Context sHostCtx;
+
+    /** 拿到宿主 Context 后调用；会强制下一次重读配置。 */
+    public static void attachContext(Context ctx) {
+        if (ctx == null) {
+            return;
+        }
+        sHostCtx = ctx;
+        sSourceLogged = false;
+        sEverRead = false;
+        sLastCheck = 0;
+        readNow();
+    }
+
+    public static Context hostContext() {
+        return sHostCtx != null ? sHostCtx : currentContext();
+    }
+
+    /** 通过 ContentProvider 读模块 App 的配置；取不到返回 null。 */
+    private static Map<String, String> readFromProvider() {
+        Context ctx = currentContext();
+        if (ctx == null) {
+            if (!sProviderFailLogged) {
+                sProviderFailLogged = true;
+                GcleanLog.w("provider: 拿不到 Context，回落 remote file");
+            }
+            return null;
+        }
+        try {
+            Bundle b = ctx.getContentResolver()
+                    .call(ConfigProvider.URI, ConfigProvider.M_GET_ALL, null, null);
+            if (b == null || b.isEmpty()) {
+                if (!sProviderFailLogged) {
+                    sProviderFailLogged = true;
+                    GcleanLog.w("provider: 返回空，回落 remote file");
+                }
+                return null;
+            }
+            Map<String, String> map = new LinkedHashMap<>();
+            for (String key : b.keySet()) {
+                map.put(key, b.getString(key, ""));
+            }
+            sEverRead = true;
+            return map;
+        } catch (Throwable t) {
+            if (!sProviderFailLogged) {
+                sProviderFailLogged = true;
+                GcleanLog.w("provider: 调用失败 " + t);
+            }
+            return null;
+        }
+    }
+
+    private static volatile boolean sProviderFailLogged;
+
+    /** 回落到 remote file（只读，注入进程唯一的本地来源）。 */
+    private static Map<String, String> readFromRemoteFile() {
         XposedInterface x = sXposed;
         if (x == null) {
-            return;
+            return null;
         }
         Map<String, String> raw = new LinkedHashMap<>();
         try {
@@ -149,12 +247,26 @@ public final class HookPrefs {
                 }
                 sEverRead = true;
             }
+            return raw;
         } catch (FileNotFoundException e) {
             sEverRead = true;
+            return raw;
         } catch (Throwable t) {
-            return;
+            return null;
         }
-        apply(raw);
+    }
+
+    /** 注入进程里拿 Application Context（用于访问 ContentProvider）。 */
+    private static Context currentContext() {
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            Method m = thread.getDeclaredMethod("currentApplication");
+            m.setAccessible(true);
+            Object app = m.invoke(null);
+            return app instanceof Context ? (Context) app : null;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private static void apply(Map<String, String> raw) {

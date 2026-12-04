@@ -1,11 +1,13 @@
 package dev.gclean.module.hooks;
 
+import android.content.Intent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
 import java.lang.reflect.Method;
 
+import dev.gclean.module.Constants;
 import dev.gclean.module.GcleanLog;
 import dev.gclean.module.HookPrefs;
 import io.github.libxposed.api.XposedInterface;
@@ -73,27 +75,70 @@ public final class BottomTabHook {
         }
 
         final Method add = target;
+        // 防内联：底栏构建期间会被反复调用，内联副本绕过 hook 就会漏掉某个 tab
+        try {
+            xposed.deoptimize(add);
+        } catch (Throwable ignored) {
+            // 取不到就退化成普通 hook
+        }
         try {
             xposed.hook(add)
                     .setId("gclean.bottomtab")
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
-                        String label = labelOf(chain.getArg(0));
+                        Object arg = chain.getArg(0);
+                        String label = labelOf(arg);
                         HookPrefs.refreshIfStale();
                         if (label != null && HookPrefs.hiddenTabs.contains(label)) {
                             GcleanLog.i("底部导航: 隐藏 " + label);
                             return null;
                         }
+                        Object result = chain.proceed();
                         if (label != null) {
                             GcleanLog.d("底部导航: 保留 " + label);
                         }
-                        return chain.proceed();
+                        return result;
                     });
-            GcleanLog.d("底部导航 hook 已安装: " + add.getName());
+            GcleanLog.i("底部导航 hook 已安装: " + add.getName());
             return 1;
         } catch (Throwable t) {
             GcleanLog.w("底部导航 hook 安装失败: " + t);
             return 0;
+        }
+    }
+
+    /** 长按哪个 tab 唤出设置页。 */
+    private static final String ENTRY_TAB = "首页";
+
+    /**
+     * 给 tab 的 View 挂长按监听，打开模块设置页。
+     *
+     * <p>注入代码跑在宿主进程里，拿到的 Context 是宿主 Activity，属于「前台进程」，
+     * 不受 Android 10+ 后台启动 Activity 的限制。
+     */
+    private static void attachLongPress(Object button) {
+        try {
+            Method getView = button.getClass().getMethod("getView");
+            getView.setAccessible(true);
+            Object view = getView.invoke(button);
+            if (!(view instanceof View)) {
+                return;
+            }
+            ((View) view).setOnLongClickListener(v -> {
+                try {
+                    Intent intent = new Intent();
+                    intent.setClassName(Constants.MODULE_PKG, Constants.SETTINGS_CLASS);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    v.getContext().startActivity(intent);
+                    return true;
+                } catch (Throwable t) {
+                    GcleanLog.d("长按打开设置页失败: " + t);
+                    return false;
+                }
+            });
+            GcleanLog.i("底部导航: 已给「" + ENTRY_TAB + "」挂上长按入口");
+        } catch (Throwable t) {
+            GcleanLog.d("挂长按入口失败: " + t);
         }
     }
 
