@@ -10,6 +10,7 @@ import dev.gclean.module.hooks.BottomTabHook;
 import dev.gclean.module.hooks.DialogPurifyHook;
 import dev.gclean.module.hooks.ExtraAdHook;
 import dev.gclean.module.hooks.FloatCleanHook;
+import dev.gclean.module.hooks.KylinSettingsEntry;
 import dev.gclean.module.hooks.NativeSettingsEntry;
 import dev.gclean.module.hooks.RecyclerViewEntryHook;
 import dev.gclean.module.hooks.RefreshRateHook;
@@ -139,14 +140,18 @@ public class GcleanModule extends XposedModule {
         // 设置页入口：优先做成宿主原生的一行（改 Compose 的数据源），
         // 结构对不上才退回「底部浮层卡片」这个次优方案。
         // 入口按宿主分流：
-        //   红果短剧（Compose 设置页）→ 原生行，hongguo 那套，观感最好
-        //   其它（漫剧是 RecyclerView）→ 浮层兜底，不崩优先
+        //   红果短剧（Compose 设置页）→ 原生行，hongguo 那套
+        //   红果漫剧（RecyclerView 设置页）→ 路线 E，插到 RecyclerView 上方兄弟位
+        //   其它 → 浮层兜底
         int entryHooks = 0;
         try {
             if ("com.phoenix.read".equals(pkg)) {
                 entryHooks = NativeSettingsEntry.install(this, cl);
             } else {
-                entryHooks = SettingsEntryHook.install(this, cl);
+                entryHooks = KylinSettingsEntry.install(this, cl);
+                if (entryHooks == 0) {
+                    entryHooks = SettingsEntryHook.install(this, cl);
+                }
             }
         } catch (Throwable t) {
             GcleanLog.e("入口安装失败", t);
