@@ -115,6 +115,10 @@ public final class UiSchema {
                     "冷启动时冒出来的提现 / 做任务提示",
                     CapabilityProbe.CAP_PURIFY_GROWTH_M,
                     "purify.growth.m", "purify.growth.cash"),
+            sw("精简我的页推广入口",
+                    "「我的」页里的金币 / 提现 / 小游戏推广格",
+                    CapabilityProbe.CAP_PURIFY_PENDANT,
+                    "purify.mine"),
     });
 
     /** 底部导航：开 = 隐藏。 */

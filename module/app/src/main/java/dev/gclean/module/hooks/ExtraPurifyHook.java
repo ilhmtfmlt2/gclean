@@ -39,8 +39,71 @@ public final class ExtraPurifyHook {
         int n = 0;
         n += hookRedPacket(xposed, cl);
         n += hookGoldBoxAttach(xposed, cl);
+        n += hookMineCells(xposed, cl);
         if (n > 0) {
-            GcleanLog.i("补充净化: 红包卡片/金币宝盒 共 " + n + " 条");
+            GcleanLog.i("补充净化: 红包卡片/金币宝盒/我的页 共 " + n + " 条");
+        }
+        return n;
+    }
+
+    /**
+     * 精简「我的」页推广入口（readguo GPL-3.0 同款挂点）。
+     *
+     * <p>实现是接口 {@code IBsMineTabCellService} 的匿名类，挂在接口静态字段 {@code IMPL}
+     * 上——匿名类名跨版本不稳，顺着字段拿实例再按方法名找，只要宿主不改 SPI 结构就有效。
+     * {@code isCellTypeShowable(int)} 答 false 那一格根本不建；{@code hideMiniGame()}
+     * 答 true 隐藏小游戏卡。
+     */
+    private static int hookMineCells(XposedInterface xposed, ClassLoader cl) {
+        Class<?> iface = HookUtil.load(cl,
+                "com.dragon.read.component.biz.impl.mine.card.IBsMineTabCellService");
+        if (iface == null) {
+            GcleanLog.d("补充净化: 无 IBsMineTabCellService，跳过");
+            return 0;
+        }
+        Object impl;
+        try {
+            java.lang.reflect.Field f = iface.getDeclaredField("IMPL");
+            f.setAccessible(true);
+            impl = f.get(null);
+        } catch (Throwable t) {
+            GcleanLog.d("补充净化: cell IMPL 取不到 " + t);
+            return 0;
+        }
+        if (impl == null) {
+            return 0;
+        }
+        int n = 0;
+        try {
+            Method show = impl.getClass().getMethod("isCellTypeShowable", int.class);
+            try {
+                xposed.deoptimize(show);
+            } catch (Throwable ignored) {
+                // 退化
+            }
+            xposed.hook(show)
+                    .setId("extrapurify.mine.cell")
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> HookPrefs.isOn("purify.mine") ? Boolean.FALSE : chain.proceed());
+            n++;
+            GcleanLog.i("补充净化: 我的页推广格 → 隐藏");
+        } catch (Throwable t) {
+            GcleanLog.d("补充净化: cell hook 失败 " + t);
+        }
+        try {
+            Method mini = impl.getClass().getMethod("hideMiniGame");
+            try {
+                xposed.deoptimize(mini);
+            } catch (Throwable ignored) {
+            }
+            xposed.hook(mini)
+                    .setId("extrapurify.mine.minigame")
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> HookPrefs.isOn("purify.mine") ? Boolean.TRUE : chain.proceed());
+            n++;
+            GcleanLog.i("补充净化: 小游戏卡 → 隐藏");
+        } catch (Throwable t) {
+            GcleanLog.d("补充净化: minigame hook 失败 " + t);
         }
         return n;
     }
