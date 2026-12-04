@@ -24,7 +24,7 @@
 
 要求：Android 10+、Root、LSPosed 2.x 或 Vector（libxposed API 102）。
 
-1. 从 [Releases](../../releases) 下载 APK 并安装
+1. 从 [Releases](https://github.com/ilhmtfmlt2/gclean/releases) 下载 APK 并安装
 2. 在 LSPosed 中启用本模块，作用域勾选红果短剧
 3. 强行停止红果后重新打开
 
@@ -37,7 +37,7 @@
 | 系统 | Android 10+ |
 | 框架 | LSPosed 2.x / Vector（libxposed API 102） |
 | 红果短剧 | 7.2.5.32、7.4.7.32 |
-| 红果漫剧 | 同基线 |
+| 红果漫剧 | 同基线，未单独验证 |
 
 ## 致谢
 
