@@ -156,6 +156,12 @@ public final class NativeSettingsEntry {
         if (activity.isFinishing() || activity.isDestroyed()) {
             return original;
         }
+        // 暫时只在红果短剧插：漫剧虽然也有 KmpSettingsPageKt，但它的设置页是
+        // 另一套（SettingsActivity/RecyclerView），行结构对不上会直接把设置页搞崩。
+        // 漫剧的入口走 RecyclerViewEntryHook（插末尾，安全）。
+        if (!"com.phoenix.read".equals(activity.getPackageName())) {
+            return original;
+        }
 
         // 用「宿主已经有的行」推导出三层结构的构造器
         Constructor<?> rowCtor = findRowCtor(rows, provider);
