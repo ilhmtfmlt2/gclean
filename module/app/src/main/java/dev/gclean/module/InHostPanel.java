@@ -146,6 +146,22 @@ public final class InHostPanel {
                 openGroup(a, dialog, container, g);
             }));
         }
+
+        // 关闭按钮：不然只能点弹窗外面关，不清楚的人会以为卡住了
+        TextView done = new TextView(a);
+        done.setText("完成");
+        done.setTextSize(15);
+        done.setTextColor(p.text);
+        done.setTypeface(Typeface.DEFAULT_BOLD);
+        done.setGravity(Gravity.CENTER);
+        done.setPadding(0, dp(a, 13), 0, dp(a, 13));
+        done.setBackground(round(p.accentSoft, dp(a, 14)));
+        done.setOnClickListener(v -> dialog.dismiss());
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = dp(a, 6);
+        done.setLayoutParams(dlp);
+        list.addView(done);
         return root;
     }
 
@@ -523,6 +539,7 @@ public final class InHostPanel {
         int text;
         int textSecondary;
         int accent;
+        int accentSoft;
         int warn;
         int divider;
         int switchOffThumb;
@@ -543,6 +560,7 @@ public final class InHostPanel {
                 p.text = rgb(245, 247, 250);
                 p.textSecondary = rgb(167, 175, 186);
                 p.accent = rgb(255, 107, 74);
+                p.accentSoft = rgb(52, 35, 31);
                 p.warn = rgb(255, 138, 112);
                 p.divider = argb(30, 255, 255, 255);
                 p.switchOffThumb = rgb(210, 214, 220);
@@ -554,6 +572,7 @@ public final class InHostPanel {
                 p.text = rgb(23, 25, 28);
                 p.textSecondary = rgb(91, 99, 111);
                 p.accent = rgb(255, 90, 60);
+                p.accentSoft = rgb(255, 237, 232);
                 p.warn = rgb(214, 69, 69);
                 p.divider = argb(20, 0, 0, 0);
                 p.switchOffThumb = rgb(247, 247, 248);
