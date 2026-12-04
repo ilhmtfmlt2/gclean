@@ -8,7 +8,7 @@
     <string name="shared.hide_icon">0</string>
     <string name="shared.ad.landscapeInsertAdEnable">1</string>
     <string name="shared.ad.landscape_short_series_ad">1</string>
-    <string name="shared.ad.comment">0</string>
+    <string name="shared.ad.comment">1</string>
     <string name="shared.pause">1</string>
     <string name="shared.tabs_hidden"></string>
     <string name="shared.ad.short_series_ad">1</string>

@@ -290,6 +290,14 @@ public class SettingsActivity extends Activity {
                         .append(e.getValue() ? 1 : 0).append('\n');
             }
         }
+        // 自检：UI 上有、但 HookPrefs 没登记的 key（会导致"开关按了没反应"）
+        java.util.List<String> missing = dev.gclean.module.UiSchema.unregisteredKeys();
+        if (!missing.isEmpty()) {
+            sb.append("\n⚠ 未登记的开关 key（开关会失效）:\n");
+            for (String k : missing) {
+                sb.append("  ").append(k).append('\n');
+            }
+        }
         sb.append("\n配置位置: 宿主私有目录 shared_prefs/gclean_conf.xml\n");
         sb.append("（用 root 查看，或在宿主设置页里改）\n");
         return sb.toString();

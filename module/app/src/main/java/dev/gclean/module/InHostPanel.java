@@ -55,6 +55,10 @@ public final class InHostPanel {
             return;
         }
         try {
+            // 先触发一次读取：老配置的迁移（remote file → 宿主 SharedPreferences）发生在
+            // HookPrefs.readNow 里，不先跑一遍，面板会读到空配置、把状态全显示成"开"。
+            HookPrefs.forceReload();
+
             Dialog dialog = new Dialog(activity);
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
             // 用一个固定容器，切页面时只换里面的 View。
@@ -62,8 +66,11 @@ public final class InHostPanel {
             // 表现就是新页面看得见但点不动。
             LinearLayout container = new LinearLayout(activity);
             container.setOrientation(LinearLayout.VERTICAL);
+            // 宽度靠内容的最小宽度撑开，不动 window 的 LayoutParams——
+            // 后者会让窗口触摸区域和显示区域对不上（看得见点不动）。
+            container.setMinimumWidth((int) (activity.getResources().getDisplayMetrics().widthPixels * 0.92f));
             dialog.setContentView(container);
-            container.addView(buildLevel1(activity, dialog, container));
+            container.addView(buildLevel1(activity, dialog, container), matchWidth());
             dialog.setCanceledOnTouchOutside(true);
             dialog.show();
         } catch (Throwable t) {
@@ -76,10 +83,16 @@ public final class InHostPanel {
     private static void swap(ViewGroup container, View content) {
         try {
             container.removeAllViews();
-            container.addView(content);
+            container.addView(content, matchWidth());
         } catch (Throwable t) {
             GcleanLog.d("切换页面失败: " + t);
         }
+    }
+
+    /** 子页面撑满容器宽度（配合 container 的 minimumWidth 决定弹窗宽度）。 */
+    private static LinearLayout.LayoutParams matchWidth() {
+        return new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     /** 切到某个分组的二级页。 */
@@ -291,7 +304,7 @@ public final class InHostPanel {
                 ok &= HostConfig.put(a, HookPrefs.SCOPE_SHARED + "." + k, checked ? "1" : "0");
             }
             if (ok) {
-                HookPrefs.refreshIfStale();
+                HookPrefs.forceReload();
                 GcleanLog.i("面板: " + item.title + " -> " + checked);
             } else {
                 button.setChecked(!checked);
@@ -320,7 +333,7 @@ public final class InHostPanel {
             boolean ok = HostConfig.put(a, HookPrefs.SCOPE_SHARED + "." + HookPrefs.KEY_TABS_HIDDEN,
                     String.join(",", set));
             if (ok) {
-                HookPrefs.refreshIfStale();
+                HookPrefs.forceReload();
                 GcleanLog.i("面板: 隐藏" + label + " -> " + checked);
             } else {
                 button.setChecked(!checked);
@@ -354,7 +367,7 @@ public final class InHostPanel {
                 }
             }
         }
-        HookPrefs.refreshIfStale();
+        HookPrefs.forceReload();
         Toast.makeText(a, (on ? "已全选 " : "已全不选 ") + n + " 项，重启应用后生效",
                 Toast.LENGTH_SHORT).show();
         swap(container, buildLevel2(a, dialog, container, group));

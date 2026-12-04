@@ -112,14 +112,34 @@ public final class HookPrefs {
     }
 
     /** 当前进程生效的 scope。 */
+    /**
+     * 配置前缀，**恒为 {@link #SCOPE_SHARED}**。
+     *
+     * <p>分应用配置已经废弃（配置改成每个宿主各存一份，天然隔离）。
+     * 这里如果还跟着 {@code separate} 走，老配置里残留的 {@code separate=1} 会让读取去找
+     * {@code com.phoenix.read.ad.series}，而 UI 写的是 {@code shared.ad.series} ——
+     * 两边对不上，用户关掉所有开关都会被当成"默认开"。
+     */
     public static String scope() {
-        return separate && !sPackage.isEmpty() ? sPackage : SCOPE_SHARED;
+        return SCOPE_SHARED;
     }
 
     /** 某个细粒度开关是否开启（缺失默认开）。 */
     public static boolean isOn(String key) {
         Boolean v = switches.get(key);
         return v == null || v;
+    }
+
+    /**
+     * 强制重读一次配置。
+     *
+     * <p>面板里改完开关要立刻生效，不能走 {@link #refreshIfStale()}——
+     * 它带 2 秒 TTL，刚读过就直接 return，新值要等下一轮才生效（表现为"改了没反应"）。
+     */
+    public static void forceReload() {
+        sLastCheck = 0;
+        sEverRead = true;
+        readNow();
     }
 
     /** 超过 TTL 才真正读一次文件。 */

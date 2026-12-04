@@ -63,9 +63,10 @@ public final class UiSchema {
     /** 广告拦截：按广告出现的位置分。 */
     public static final Group AD = new Group("ad", "广告拦截", "按广告出现的位置分类", new Item[]{
             sw("拦截短剧广告",
-                    "切集插播 · 横屏插入 · 暂停位 · 短剧 banner",
+                    "切集插播 · 横屏插入 · 暂停位 · 连播插入",
                     CapabilityProbe.CAP_AD_GATE,
-                    "ad.series", "ad.shortVideoAdEnable", "ad.landscapeInsertAdEnable"),
+                    "ad.series", "ad.shortVideoAdEnable", "ad.landscapeInsertAdEnable",
+                    "ad.enableMultiSeriesFlowAd"),
             sw("拦截推荐流广告",
                     "首页信息流里混进来的广告卡",
                     CapabilityProbe.CAP_AD_GATE,
@@ -166,5 +167,34 @@ public final class UiSchema {
     /** 能力判断的抽象：模块 App 扫 APK，注入进程用 Class.forName。 */
     public interface Capability {
         boolean supported(String capKey);
+    }
+
+    /**
+     * 自检：UI 里出现的每一个物理 key 都必须在 {@link HookPrefs#SWITCH_KEYS} 里登记。
+     *
+     * <p>漏登记的后果：那个开关在界面上存在、也能写，但 `HookPrefs` 读配置时不会包含它，
+     * hook 侧拿到的永远是默认值 —— 表面上"开关没反应"。
+     *
+     * @return 未登记的 key 列表；为空表示一致
+     */
+    public static java.util.List<String> unregisteredKeys() {
+        java.util.Set<String> known = new java.util.HashSet<>();
+        for (String k : HookPrefs.SWITCH_KEYS) {
+            known.add(k);
+        }
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        for (Group g : GROUPS) {
+            for (Item item : g.items) {
+                if ("tab".equals(item.kind)) {
+                    continue;   // tab 的 keys 存的是文案，不是配置键
+                }
+                for (String k : item.keys) {
+                    if (!known.contains(k) && !missing.contains(k)) {
+                        missing.add(k);
+                    }
+                }
+            }
+        }
+        return missing;
     }
 }
