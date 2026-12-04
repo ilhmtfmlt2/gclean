@@ -61,6 +61,13 @@ public final class InHostPanel {
 
             Dialog dialog = new Dialog(activity);
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            // window 背景必须透明：系统默认给的是白色矩形，会盖住我们的圆角，
+            // 深色模式下更会露出一圈白边。**只**设背景，不动 layout ——
+            // 动过 layout 会导致窗口触摸区域和显示区域对不上（看得见点不动）。
+            Window w = dialog.getWindow();
+            if (w != null) {
+                w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+            }
             // 用一个固定容器，切页面时只换里面的 View。
             // 直接 dialog.setContentView(...) 换内容会让窗口不重新布局，
             // 表现就是新页面看得见但点不动。
