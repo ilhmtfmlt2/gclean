@@ -54,14 +54,12 @@ public class SettingsActivity extends Activity {
     private static final int WARN = 0xFFC0392B;
 
     private TextView mStatus;
-    private String mScope = HookPrefs.SCOPE_SHARED;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         SettingsStore.init(this);
-        mScope = SettingsStore.scope();
         setContentView(build());
         pollService(0);
     }
@@ -415,16 +413,5 @@ public class SettingsActivity extends Activity {
 
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
-    }
-
-    @SuppressWarnings("unused")
-    private void log(String msg) {
-        GcleanLog.d(msg);
-    }
-
-    @SuppressWarnings("unused")
-    private CompoundButton.OnCheckedChangeListener noop() {
-        return (b, c) -> {
-        };
     }
 }
