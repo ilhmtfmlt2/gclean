@@ -54,12 +54,16 @@ public final class HookPrefs {
 
     /** 全部细粒度开关的 key。缺失时默认开启（保持既有行为）。 */
     public static final String[] SWITCH_KEYS = {
-            // 广告位（位置层拦截）
-            "ad.short_series_ad",
-            "ad.landscape_short_series_ad",
-            "ad.landscape_short_series_pause_ad",
-            "ad.series_pause_ad",
-            // 广告配置字段（配置层改写）
+            // 广告位（位置层拦截）——按广告类别，不按技术实现
+            "ad.series",     // 短剧：切集 / 横屏 / 暂停 / banner
+            "ad.feed",       // 推荐流广告卡
+            "ad.splash",     // 开屏
+            "ad.comment",    // 评论区
+            "ad.content",    // 故事插页 / 创作者 / 进度条
+            "ad.audio",      // 听书
+            "ad.reader",     // 阅读器（番茄系形态，红果命中与否都无害）
+            "ad.unknown",    // 宿主新增、清单里没有的位置
+            // 广告配置字段（配置层改写，第二道保险）
             "ad.shortVideoAdEnable",
             "ad.landscapeInsertAdEnable",
             "ad.enableMultiSeriesFlowAd",

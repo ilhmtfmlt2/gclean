@@ -146,7 +146,7 @@ public final class AdPositionHook {
                         Object arg = chain.getArg(0);
                         if (arg instanceof String) {
                             String position = (String) arg;
-                            if (Constants.isBlocked(position)) {
+                            if (Constants.shouldBlock(position)) {
                                 // 只在还没打满日志时才动原子计数器，稳定后这条路径只剩一次哈希查找
                                 if (sBlocked.get() < 20) {
                                     int n = sBlocked.incrementAndGet();

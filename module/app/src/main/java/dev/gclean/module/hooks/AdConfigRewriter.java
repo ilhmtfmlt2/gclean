@@ -304,7 +304,10 @@ public final class AdConfigRewriter {
         @SuppressWarnings("unchecked")
         Map<Object, Object> map = (Map<Object, Object>) raw;
         int patched = 0;
-        for (String position : Constants.activePositions()) {
+        for (String position : Constants.PASSIVE_POSITIONS) {
+            if (!Constants.shouldBlock(position)) {
+                continue; // 该类开关关着时不动宿主的配置
+            }
             Object entry;
             try {
                 entry = map.get(position);

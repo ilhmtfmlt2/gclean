@@ -70,14 +70,22 @@ public class SettingsActivity extends Activity {
      * （位置层拦截 + 配置层改写要一起关才彻底），这是实现细节，用户不需要知道。
      */
     private static final String[][] GROUP_AD = {
-            {"拦截切集广告", "竖屏看剧切下一集时插入的全屏广告", CapabilityProbe.CAP_AD_GATE,
-                    "ad.short_series_ad", "ad.shortVideoAdEnable"},
-            {"拦截横屏广告", "横屏播放器里插入的广告", CapabilityProbe.CAP_AD_GATE,
-                    "ad.landscape_short_series_ad", "ad.landscapeInsertAdEnable"},
-            {"拦截暂停广告", "暂停时压在画面上的广告", CapabilityProbe.CAP_AD_GATE,
-                    "ad.series_pause_ad", "ad.landscape_short_series_pause_ad"},
-            {"拦截连播广告", "连续看多集时插入的广告", CapabilityProbe.CAP_AD_CONFIG,
-                    "ad.enableMultiSeriesFlowAd"},
+            {"拦截短剧广告", "切集插播 / 横屏插入 / 暂停位 / 短剧 banner", CapabilityProbe.CAP_AD_GATE,
+                    "ad.series", "ad.shortVideoAdEnable", "ad.landscapeInsertAdEnable"},
+            {"拦截推荐流广告", "首页信息流里混进来的广告卡", CapabilityProbe.CAP_AD_GATE,
+                    "ad.feed"},
+            {"拦截开屏广告", "启动 App 时全屏展示的广告", CapabilityProbe.CAP_AD_GATE,
+                    "ad.splash"},
+            {"拦截评论区广告", "评论列表里插入的推广", CapabilityProbe.CAP_AD_GATE,
+                    "ad.comment"},
+            {"拦截内容广告", "故事插页 / 创作者广告 / 短视频进度条插入", CapabilityProbe.CAP_AD_GATE,
+                    "ad.content"},
+            {"拦截听书广告", "听书信息流与贴片", CapabilityProbe.CAP_AD_GATE,
+                    "ad.audio"},
+            {"拦截阅读器广告", "阅读页内的 banner、文字链、翻页间隙", CapabilityProbe.CAP_AD_GATE,
+                    "ad.reader"},
+            {"拦截未知广告位", "清单外由宿主新增的被动广告（自动兜底）", CapabilityProbe.CAP_AD_GATE,
+                    "ad.unknown"},
     };
 
     /** 界面净化项：按用户看到的「什么东西」分。 */
