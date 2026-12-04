@@ -2,6 +2,7 @@ package dev.gclean.module.hooks;
 
 import android.app.Activity;
 import android.content.Context;
+import android.view.View;
 import android.view.ViewGroup;
 
 import java.lang.reflect.Method;
@@ -74,7 +75,73 @@ public final class FloatCleanHook {
         installed += record("purify.pendantTips", hookNamedMethod(xposed, cl, CLS_PENDANT_TIPS, "tryShowFloatTips",
                 null, "一键领红包", "purify.pendantTips"));
 
-        // 漫剧的金币挂件是 Compose（GoldCoinBoxPanelKt），不走 PendantController。
+        // 漫剧的金币挂件 View：**com.dragon.read.goldcoinbox.widget.GoldCoinBox***（勘察漫剧 7.4.7.32）。
+        // 「1576金币 + 立即领取」那个悬浮件就是 GoldCoinBoxTextView（在 GoldCoinBoxControlLayout 里）。
+        // 控制层 PendantRewardDisplay 结构太绕，直接 **hook 挂件 View 的 onAttachedToWindow**：
+        // 挂到窗口就设 GONE，不管宿主从哪条路把它塞进来都能拦住。
+        try {
+            int hidden = 0;
+            for (String widget : new String[]{
+                    "GoldCoinBoxControlLayout", "GoldCoinBoxTextView", "GoldCoinBoxCircleTipView"}) {
+                Class<?> c = load(cl, "com.dragon.read.goldcoinbox.widget." + widget);
+                if (c == null) {
+                    continue;
+                }
+                Method attach = HookUtil.methodOf(c, "onAttachedToWindow");
+                if (attach == null) {
+                    continue;
+                }
+                final String name = widget;
+                try {
+                    xposed.deoptimize(attach);
+                } catch (Throwable ignored) {
+                    // 退化
+                }
+                try {
+                    xposed.hook(attach)
+                            .setId("gclean.purify.kylin_gold_" + widget)
+                            .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept(chain -> {
+                                Object self = chain.getThisObject();
+                                if (self instanceof View && HookPrefs.isOn("purify.pendant")) {
+                                    ((View) self).setVisibility(View.GONE);
+                                    if (LOGGED.add(name)) {
+                                        GcleanLog.i("净化: 已隐藏漫剧金币挂件 " + name);
+                                    }
+                                }
+                                return chain.proceed();   // 照常走完（只是看不见了）
+                            });
+                    hidden++;
+                } catch (Throwable t) {
+                    GcleanLog.d("净化: hook " + widget + " 失败 " + t);
+                }
+            }
+            if (hidden > 0) {
+                GcleanLog.i("净化: 漫剧金币挂件 View hook " + hidden + " 个类");
+            }
+        } catch (Throwable t) {
+            GcleanLog.d("漫剧金币挂件 View hook 失败（不影响其它）: " + t);
+        }
+
+        // 漫剧的计划挂件（Hgzen 的做法）：PlanPendantServiceImpl.triggerEvent 全部重载返回 null
+        try {
+            Class<?> planPendant = load(cl, "com.bytedance.ug.sdk.novel.pendant.PlanPendantServiceImpl");
+            if (planPendant != null) {
+                int n = 0;
+                for (Method m : planPendant.getDeclaredMethods()) {
+                    if ("triggerEvent".equals(m.getName())) {
+                        n += hookNull(xposed, m, "计划挂件", "purify.pendant");
+                    }
+                }
+                if (n > 0) {
+                    GcleanLog.i("净化: 计划挂件 triggerEvent hook " + n + " 条");
+                }
+            }
+        } catch (Throwable t) {
+            GcleanLog.d("漫剧计划挂件 hook 失败（不影响其它）: " + t);
+        }
+
+        // 漫剧的金币宝面板（点金币按钮后弹的）也是 Compose（GoldCoinBoxPanelKt），
         // hook 它的主面板 Composable（第一个参数是 GoldCoinBoxViewModel 的那个），
         // 返回 null = 面板根本不渲染。Composable hook 有崩的风险，包 try/catch 单独试。
         try {
@@ -123,6 +190,10 @@ public final class FloatCleanHook {
         INSTALL_RESULT.put(purifyKey, n > 0);
         return n;
     }
+
+    /** 已经记过日志的类名，避免刷屏。 */
+    private static final java.util.Set<String> LOGGED =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /** 按参数类型找并 hook 全部匹配的方法（同名重载时不会漏）。 */
     private static int hookMountMethod(XposedInterface xposed, ClassLoader cl,
